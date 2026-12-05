@@ -1,0 +1,1602 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>環境測定・マスク管理システム</title>
+  
+  <!-- 1. Tailwind CSS (デザイン用) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- 2. FontAwesome (アイコン用) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- 3. React & ReactDOM (システム動作用) -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  
+  <!-- 4. Babel (ブラウザ内でReactを動かすための翻訳機) -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    /* アイコンのサイズをシステムのデザインに最適化するCSS */
+    i.fa-solid {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .w-3 { width: 0.75rem; font-size: 0.75rem; }
+    .h-3 { height: 0.75rem; }
+    .w-3\.5 { width: 0.875rem; font-size: 0.875rem; }
+    .h-3\.5 { height: 0.875rem; }
+    .w-4 { width: 1rem; font-size: 1rem; }
+    .h-4 { height: 1rem; }
+    .w-5 { width: 1.25rem; font-size: 1.25rem; }
+    .h-5 { height: 1.25rem; }
+    .w-6 { width: 1.5rem; font-size: 1.5rem; }
+    .h-6 { height: 1.5rem; }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans">
+  <!-- アプリケーションが描画される基点 -->
+  <div id="root"></div>
+
+  <!-- アプリケーション本体 of React コード -->
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
+
+    // --- アイコンコンポーネント (FontAwesomeを利用) ---
+    const Printer = ({ className }) => <i className={`fa-solid fa-print ${className}`}></i>;
+    const Plus = ({ className }) => <i className={`fa-solid fa-plus ${className}`}></i>;
+    const Copy = ({ className }) => <i className={`fa-solid fa-copy ${className}`}></i>;
+    const Edit2 = ({ className }) => <i className={`fa-solid fa-pen ${className}`}></i>;
+    const Trash2 = ({ className }) => <i className={`fa-solid fa-trash-can ${className}`}></i>;
+    const Calendar = ({ className }) => <i className={`fa-solid fa-calendar-days ${className}`}></i>;
+    const Search = ({ className }) => <i className={`fa-solid fa-magnifying-glass ${className}`}></i>;
+    const AlertCircle = ({ className }) => <i className={`fa-solid fa-circle-exclamation ${className}`}></i>;
+    const CheckCircle2 = ({ className }) => <i className={`fa-solid fa-circle-check ${className}`}></i>;
+    const FileText = ({ className }) => <i className={`fa-solid fa-file-lines ${className}`}></i>;
+    const Shield = ({ className }) => <i className={`fa-solid fa-shield-halved ${className}`}></i>;
+    const Users = ({ className }) => <i className={`fa-solid fa-users ${className}`}></i>;
+    const Contact = ({ className }) => <i className={`fa-solid fa-address-book ${className}`}></i>;
+    const MessageSquareText = ({ className }) => <i className={`fa-solid fa-comment-dots ${className}`}></i>;
+    const Clock = ({ className }) => <i className={`fa-solid fa-clock ${className}`}></i>;
+    const RefreshCw = ({ className }) => <i className={`fa-solid fa-rotate ${className}`}></i>;
+    const ArrowUpDown = ({ className }) => <i className={`fa-solid fa-arrows-up-down ${className}`}></i>;
+    const AlertTriangle = ({ className }) => <i className={`fa-solid fa-triangle-exclamation ${className}`}></i>;
+
+    // --- 初期データ（サンプル） ---
+    const initialClients = [
+      { id: 'c1', type: '環境測定', clientId: '12343', clientName: '阿蘇医療センター', location: '中央材料室', phone: '080-3969-8033', contact: '八尾ムトウ久保田様', item: 'エチレンオキシド', amount: '29200' },
+      { id: 'c2', type: '環境測定', clientId: '7933', clientName: '熊本市上下水道局', location: 'LCMS室・第1有機試験室', phone: '', contact: '西岡 様', item: '粉じん', amount: '40000' },
+      { id: 'c3', type: '環境測定', clientId: '536', clientName: '福島眼科医院', location: '滅菌室', phone: '0968-72-3016', contact: 'サカモト 様', item: 'エチレンオキシド', amount: '35000' },
+      { id: 'c4', type: 'マスク', clientId: '2550', clientName: '九州イノアック 菊池工場', location: '第2工場', phone: '', contact: '溝田 様', item: 'マスクフィットテスト', amount: '' },
+      { id: 'c5', type: 'マスク', clientId: '15818', clientName: '日本郵便メンテナンス', location: '会議室', phone: '', contact: '折尾様', item: 'マスクフィットテスト', amount: '50000' },
+      { id: 'c6', type: '環境測定', clientId: '10050', clientName: '小田整形外科医院', location: '手術準備室', phone: '0968-82-4488', contact: '田上様', item: 'エチレンオキシド', amount: '35000' },
+    ];
+
+    const initialData = [
+      { id: '1', type: '環境測定', clientId: '12343', clientName: '阿蘇医療センター', location: '中央材料室', phone: '080-3969-8033', contact: '八尾ムトウ久保田様', lastDate: '2025-12-09', lastTime: '13:00', item: 'エチレンオキシド', amount: '29200', memo: '次回は1ヶ月前に、総務の藤原様宛に日程調整の連絡を入れること。', nextDate: '2026-06-09', nextTime: '13:00' },
+      { id: '2', type: '環境測定', clientId: '7933', clientName: '熊本市上下水道局', location: 'LCMS室・第1有機試験室', phone: '', contact: '西岡 様', lastDate: '2025-11-15', lastTime: '10:00', item: '粉じん', amount: '40000', memo: '', nextDate: '2026-05-15', nextTime: '10:00' },
+      { id: '3', type: '環境測定', clientId: '536', clientName: '福島眼科医院', location: '滅菌室', phone: '0968-72-3016', contact: 'サカモト 様', lastDate: '2025-12-12', lastTime: '09:00', item: 'エチレンオキシド', amount: '35000', memo: '滅菌ポリ×2を持参すること。', nextDate: '2026-06-12', nextTime: '09:00' },
+      { id: '4', type: 'マスク', clientId: '2550', clientName: '九州イノアック 菊池工場', location: '第2工場', phone: '', contact: '溝田 様', lastDate: '2024-06-10', lastTime: '', item: 'マスクフィットテスト', amount: '', memo: '', nextDate: '2025-06-10', nextTime: '' },
+      { id: '5', type: 'マスク', clientId: '15818', clientName: '日本郵便メンテナンス', location: '会議室', phone: '', contact: '折尾様', lastDate: '2025-05-22', lastTime: '09:00', item: 'マスクフィットテスト', amount: '50000', memo: '見積書を事前にPDFでメール送付希望。', nextDate: '2026-05-22', nextTime: '09:00' },
+      { id: '6', type: '環境測定', clientId: '10050', clientName: '小田整形外科医院', location: '手術準備室', phone: '0968-82-4488', contact: '田上様', lastDate: '2026-01-23', lastTime: '11:00', item: 'エチレンオキシド', amount: '35000', memo: '', nextDate: '2026-07-23', nextTime: '11:00' },
+    ];
+
+    // --- ローカルストレージ保存用ヘルパー関数 ---
+    const loadState = (key, initialValue) => {
+      try {
+        const item = window.localStorage.getItem(key);
+        return item ? JSON.parse(item) : initialValue;
+      } catch (error) {
+        console.error("Storage Error:", error);
+        return initialValue;
+      }
+    };
+
+    // --- 【修正】ローカルタイム基準のYYYY-MM-DD変換 & 実在日付チェック ---
+    const formatLocalYMD = (dateObj) => {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    };
+
+    const isValidDateStr = (ymdStr) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(ymdStr)) return false;
+      const [y, m, d] = ymdStr.split('-').map(Number);
+      if (y < 1900 || y > 2100) return false;
+      const dt = new Date(y, m - 1, d);
+      return dt.getFullYear() === y && dt.getMonth() + 1 === m && dt.getDate() === d;
+    };
+
+    // --- 日付の正規化（修復）ヘルパー関数（実在チェック強化版） ---
+    const normalizeDateStr = (dateStr) => {
+      if (!dateStr) return '';
+      const trimmed = String(dateStr).trim();
+      let candidate = '';
+      
+      if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+        candidate = trimmed;
+      } else {
+        const parts = trimmed.split(/[/-]/);
+        if (parts.length === 3) {
+          const y = parts[0];
+          const m = parts[1].padStart(2, '0');
+          const d = parts[2].padStart(2, '0');
+          if (y.length === 4) {
+            candidate = `${y}-${m}-${d}`;
+          }
+        }
+
+        if (!candidate) {
+          const digits = trimmed.replace(/\D/g, '');
+          if (digits.length === 8) {
+            const y = digits.substring(0, 4);
+            const m = digits.substring(4, 6);
+            const d = digits.substring(6, 8);
+            candidate = `${y}-${m}-${d}`;
+          } else if (digits.length === 7) {
+            const y = digits.substring(0, 4);
+            const m = '0' + digits.substring(4, 5);
+            const d = digits.substring(5, 7);
+            candidate = `${y}-${m}-${d}`;
+          } else if (digits.length === 6) {
+            const y = '20' + digits.substring(0, 2);
+            const m = digits.substring(2, 4);
+            const d = digits.substring(4, 6);
+            candidate = `${y}-${m}-${d}`;
+          }
+        }
+        
+        if (!candidate && trimmed.includes('/')) {
+          const partsSlash = trimmed.split('/');
+          if (partsSlash.length === 2) {
+            const y = partsSlash[0]; 
+            const rest = partsSlash[1]; 
+            if (y.length === 4 && rest.length === 3) {
+              const m = '0' + rest.substring(0, 1);
+              const d = rest.substring(1, 3);
+              candidate = `${y}-${m}-${d}`;
+            } else if (y.length === 4 && rest.length === 4) {
+              const m = rest.substring(0, 2);
+              const d = rest.substring(2, 4);
+              candidate = `${y}-${m}-${d}`;
+            }
+          }
+        }
+      }
+
+      // 実在するカレンダー日付か厳密に検証（2026-99-99や2026-02-30を弾く）
+      if (candidate && isValidDateStr(candidate)) {
+        return candidate;
+      }
+      return '';
+    };
+
+    // --- 【修正】自然順ソート（数値・文字列・日付対応）ヘルパー ---
+    const compareValues = (aVal, bVal, direction) => {
+      const dir = direction === 'asc' ? 1 : -1;
+      const aEmpty = aVal === null || aVal === undefined || aVal === '';
+      const bEmpty = bVal === null || bVal === undefined || bVal === '';
+      if (aEmpty && bEmpty) return 0;
+      if (aEmpty) return 1;  // 空欄は常に末尾へ配置
+      if (bEmpty) return -1;
+      return String(aVal).localeCompare(String(bVal), 'ja', { numeric: true }) * dir;
+    };
+
+    // --- カスタムUIコンポーネント ---
+    const formatDateForDisplay = (dateStr) => {
+      if (!dateStr) return '';
+      const norm = normalizeDateStr(dateStr);
+      if (!norm) return '';
+      const parts = norm.split('-');
+      if (parts.length === 3) {
+        return `${parts[0]}/${parseInt(parts[1], 10)}/${parseInt(parts[2], 10)}`;
+      }
+      return dateStr;
+    };
+
+    const CustomDateInput = ({ value, onChange, className }) => {
+      const [displayValue, setDisplayValue] = useState(formatDateForDisplay(value));
+
+      useEffect(() => {
+        setDisplayValue(formatDateForDisplay(value));
+      }, [value]);
+
+      const handleChange = (e) => {
+        setDisplayValue(e.target.value);
+      };
+
+      const handleBlur = () => {
+        if (!displayValue.trim()) {
+          onChange('');
+          setDisplayValue('');
+          return;
+        }
+        const normalized = normalizeDateStr(displayValue);
+        if (normalized) {
+          onChange(normalized);
+          setDisplayValue(formatDateForDisplay(normalized));
+        } else {
+          setDisplayValue(formatDateForDisplay(value));
+        }
+      };
+
+      return (
+        <div className="relative flex items-center">
+          <input 
+            type="text" 
+            value={displayValue} 
+            onChange={handleChange} 
+            onBlur={handleBlur}
+            className={`${className} pr-8`}
+            placeholder="例: 20260512"
+          />
+          <div className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 overflow-hidden">
+            <input 
+              type="date"
+              value={value ? normalizeDateStr(value) : ''}
+              onChange={(e) => onChange(e.target.value)}
+              className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+              tabIndex="-1"
+            />
+            <Calendar className="w-5 h-5 text-gray-400 pointer-events-none absolute right-0.5 top-0.5" />
+          </div>
+        </div>
+      );
+    };
+
+    const SortableHeader = ({ label, sortKey, currentSort, requestSort, className }) => {
+      const isActive = currentSort?.key === sortKey;
+      return (
+        <th 
+          className={`px-2 py-2.5 font-semibold cursor-pointer hover:bg-gray-200 transition-colors select-none ${className || ''}`}
+          onClick={() => requestSort(sortKey)}
+        >
+          <div className="flex items-center gap-1.5">
+            {label}
+            <span className="flex flex-col opacity-60">
+              <ArrowUpDown className={`w-3.5 h-3.5 ${isActive ? 'text-blue-600 font-bold opacity-100' : 'text-gray-400'}`} />
+            </span>
+          </div>
+        </th>
+      );
+    };
+
+    // --- メインアプリケーション ---
+    function App() {
+      const [clients, setClients] = useState(() => loadState('kankyo_clients', initialClients));
+      const [records, setRecords] = useState(() => loadState('kankyo_records', initialData));
+      
+      const [activeTab, setActiveTab] = useState(() => loadState('kankyo_activeTab', '次回予定')); 
+      const [filterMonth, setFilterMonth] = useState(() => loadState('kankyo_filterMonth', ''));
+      const [showOverdueOnly, setShowOverdueOnly] = useState(() => loadState('kankyo_showOverdueOnly', false));
+      const [hideOverdue, setHideOverdue] = useState(() => loadState('kankyo_hideOverdue', false));
+      
+      const [isModalOpen, setIsModalOpen] = useState(false);
+      const [formData, setFormData] = useState(null);
+      
+      const [isClientModalOpen, setIsClientModalOpen] = useState(false);
+      const [clientFormData, setClientFormData] = useState(null);
+
+      const [searchTerm, setSearchTerm] = useState('');
+      const [errorMessage, setErrorMessage] = useState('');
+      const [clientSuggestions, setClientSuggestions] = useState([]);
+      const [showSuggestions, setShowSuggestions] = useState(false);
+
+      const [clientSortConfig, setClientSortConfig] = useState(() => loadState('kankyo_clientSort', { key: 'type', direction: 'asc' }));
+      const [recordSortConfig, setRecordSortConfig] = useState(() => loadState('kankyo_recordSort', { key: 'nextDate', direction: 'asc' }));
+
+      // 【修正】UTCではなくローカルタイム基準で本日を取得（午前0時〜9時の前日ズレ防止）
+      const todayStr = formatLocalYMD(new Date());
+
+      // --- 状態の変更をローカルストレージに自動保存する処理 ---
+      useEffect(() => { window.localStorage.setItem('kankyo_clients', JSON.stringify(clients)); }, [clients]);
+      useEffect(() => { window.localStorage.setItem('kankyo_records', JSON.stringify(records)); }, [records]);
+      useEffect(() => { window.localStorage.setItem('kankyo_activeTab', JSON.stringify(activeTab)); }, [activeTab]);
+      useEffect(() => { window.localStorage.setItem('kankyo_filterMonth', JSON.stringify(filterMonth)); }, [filterMonth]);
+      useEffect(() => { window.localStorage.setItem('kankyo_showOverdueOnly', JSON.stringify(showOverdueOnly)); }, [showOverdueOnly]);
+      useEffect(() => { window.localStorage.setItem('kankyo_hideOverdue', JSON.stringify(hideOverdue)); }, [hideOverdue]);
+      useEffect(() => { window.localStorage.setItem('kankyo_clientSort', JSON.stringify(clientSortConfig)); }, [clientSortConfig]);
+      useEffect(() => { window.localStorage.setItem('kankyo_recordSort', JSON.stringify(recordSortConfig)); }, [recordSortConfig]);
+
+      // --- 既存データの自動修復 & 一時プロパティのクリーンアップ ---
+      useEffect(() => {
+        let itemsChanged = false;
+        
+        const cleanedClients = clients.map(c => {
+          const newLast = normalizeDateStr(c.lastDate);
+          const newNext = normalizeDateStr(c.nextDate);
+          const hasTempProps = c.latestLastDate !== undefined || c.latestNextDate !== undefined || c.latestLastTime !== undefined || c.latestNextTime !== undefined;
+          
+          if (newLast !== (c.lastDate || '') || newNext !== (c.nextDate || '') || hasTempProps) {
+            itemsChanged = true;
+            const copy = { ...c, lastDate: newLast, nextDate: newNext };
+            delete copy.latestLastDate;
+            delete copy.latestNextDate;
+            delete copy.latestLastTime;
+            delete copy.latestNextTime;
+            return copy;
+          }
+          return c;
+        });
+
+        const cleanedRecords = records.map(r => {
+          const newLast = normalizeDateStr(r.lastDate);
+          const newNext = normalizeDateStr(r.nextDate);
+          if (newLast !== (r.lastDate || '') || newNext !== (r.nextDate || '')) {
+            itemsChanged = true;
+            return { ...r, lastDate: newLast, nextDate: newNext };
+          }
+          return r;
+        });
+
+        if (itemsChanged) {
+          setClients(cleanedClients);
+          setRecords(cleanedRecords);
+        }
+      }, []);
+
+      const handleKeyDownForNext = (e) => {
+        if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'BUTTON') {
+          e.preventDefault();
+          const modal = e.currentTarget;
+          const focusableElements = modal.querySelectorAll(
+            'input:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), button:not([disabled]):not([tabindex="-1"])'
+          );
+          const focusableArray = Array.from(focusableElements);
+          const index = focusableArray.indexOf(document.activeElement);
+          if (index > -1 && index < focusableArray.length - 1) {
+            focusableArray[index + 1].focus();
+          }
+        }
+      };
+
+      // --- 【修正】月末日の6ヶ月後加算で翌月に溢れるバグ（5/31→12/1等）を防止 ---
+      const calcNextDate = (baseDateStr, type) => {
+        const norm = normalizeDateStr(baseDateStr);
+        if (!norm) return '';
+        const [y, m, d] = norm.split('-').map(Number);
+        const baseDate = new Date(y, m - 1, d);
+        if (isNaN(baseDate.getTime())) return '';
+
+        const addMonths = type === '環境測定' ? 6 : 12;
+        const targetMonthIndex = (m - 1) + addMonths;
+        const targetDate = new Date(y, targetMonthIndex, d);
+
+        // 月末日の加算で翌月に溢れた場合、対象月の末日に丸める
+        if (targetDate.getMonth() !== ((targetMonthIndex % 12) + 12) % 12) {
+          targetDate.setDate(0);
+        }
+        return formatLocalYMD(targetDate);
+      };
+
+      const calculateNextMonth = (record) => {
+        const normNext = normalizeDateStr(record.nextDate);
+        if (normNext) {
+          return normNext.substring(0, 7);
+        }
+        const calculated = calcNextDate(record.lastDate, record.type);
+        return calculated ? calculated.substring(0, 7) : null;
+      };
+
+      // --- 【修正】複数測定場所の記録や単独登録された記録が消えないよう統合ロジックを改修 ---
+      const allRecords = useMemo(() => {
+        // 1. 同一顧客・同一種別・同一測定場所ごとに最新の記録を抽出（場所が異なれば別行として両方表示）
+        const latestRecordsMap = new Map();
+        records.forEach(r => {
+          const key = `${r.clientName || ''}__${r.type || '環境測定'}__${r.location || ''}`;
+          const existing = latestRecordsMap.get(key);
+          if (!existing) {
+            latestRecordsMap.set(key, r);
+          } else {
+            const aDate = r.lastDate || '';
+            const bDate = existing.lastDate || '';
+            if (aDate >= bDate) {
+              latestRecordsMap.set(key, r);
+            }
+          }
+        });
+
+        const result = [];
+        const matchedClientIds = new Set();
+
+        // 2. 実績レコードに顧客マスタの最新連絡先等を補完
+        latestRecordsMap.forEach(r => {
+          const exactClient = clients.find(c => c.clientName === r.clientName && c.type === r.type && (c.location || '') === (r.location || ''));
+          const fallbackClient = clients.find(c => c.clientName === r.clientName && c.type === r.type);
+          const matchedClient = exactClient || fallbackClient;
+
+          if (matchedClient) {
+            matchedClientIds.add(matchedClient.id);
+          }
+
+          result.push({
+            id: r.id,
+            type: r.type || '環境測定',
+            clientId: r.clientId || (matchedClient ? matchedClient.clientId : '') || '',
+            clientName: r.clientName || '',
+            location: r.location || (matchedClient ? matchedClient.location : '') || '',
+            phone: r.phone || (matchedClient ? matchedClient.phone : '') || '',
+            contact: r.contact || (matchedClient ? matchedClient.contact : '') || '',
+            item: r.item || (matchedClient ? matchedClient.item : '') || '',
+            amount: r.amount !== undefined && r.amount !== '' ? r.amount : (matchedClient ? matchedClient.amount : ''),
+            lastDate: r.lastDate || '',
+            lastTime: r.lastTime || '',
+            nextDate: r.nextDate || '',
+            nextTime: r.nextTime || '',
+            memo: r.memo || '',
+            isVirtual: false
+          });
+        });
+
+        // 3. まだ測定記録（records）が1件も存在しない顧客マスタを仮想スケジュールとして追加
+        clients.forEach(c => {
+          const hasAnyRecord = records.some(r => r.clientName === c.clientName && r.type === c.type);
+          if (!hasAnyRecord && !matchedClientIds.has(c.id)) {
+            result.push({
+              id: `virtual-${c.id}`,
+              type: c.type || '環境測定',
+              clientId: c.clientId || '',
+              clientName: c.clientName || '',
+              location: c.location || '',
+              phone: c.phone || '',
+              contact: c.contact || '',
+              item: c.item || '',
+              amount: c.amount || '',
+              lastDate: c.lastDate || '',
+              lastTime: c.lastTime || '',
+              nextDate: c.nextDate || '',
+              nextTime: c.nextTime || '',
+              memo: c.memo || '',
+              isVirtual: true
+            });
+          }
+        });
+
+        return result;
+      }, [records, clients]);
+
+      const handleTabChange = (tab) => {
+        setActiveTab(tab);
+        setSearchTerm('');
+      };
+
+      const requestClientSort = (key) => {
+        let direction = 'asc';
+        if (clientSortConfig && clientSortConfig.key === key && clientSortConfig.direction === 'asc') {
+          direction = 'desc';
+        }
+        setClientSortConfig({ key, direction });
+      };
+
+      const requestRecordSort = (key) => {
+        let direction = 'asc';
+        if (recordSortConfig && recordSortConfig.key === key && recordSortConfig.direction === 'asc') {
+          direction = 'desc';
+        }
+        setRecordSortConfig({ key, direction });
+      };
+
+      const handlePrint = () => {
+        const printArea = document.getElementById('print-root');
+        if (!printArea) return;
+
+        const printWindow = window.open('', '_blank');
+        if (!printWindow) {
+          alert('ブラウザのポップアップブロック機能によって印刷画面が開けませんでした。ポップアップを許可してください。');
+          return;
+        }
+
+        const htmlContent = `
+          <!DOCTYPE html>
+          <html lang="ja">
+          <head>
+            <meta charset="UTF-8">
+            <title>印刷プレビュー - ${getTabLabel(activeTab)}</title>
+            <script src="https://cdn.tailwindcss.com"><\/script>
+            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+            <style>
+              @media print {
+                .print\\:hidden { display: none !important; }
+                @page { size: landscape; margin: 10mm; }
+                body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+              }
+              body { font-family: sans-serif; background: white; color: black; }
+              table { width: 100%; border-collapse: collapse; font-size: 12px; }
+              th, td { border: 1px solid #d1d5db !important; padding: 8px !important; }
+              i.fa-solid { display: inline-flex; align-items: center; justify-content: center; }
+            </style>
+          </head>
+          <body class="p-4">
+            ${printArea.innerHTML}
+            <script>
+              window.onload = () => {
+                setTimeout(() => {
+                  window.print();
+                }, 800);
+              };
+            <\/script>
+          </body>
+          </html>
+        `;
+
+        printWindow.document.open();
+        printWindow.document.write(htmlContent);
+        printWindow.document.close();
+      };
+
+      const openClientModal = (client = null) => {
+        if (client) {
+          const cleanClient = { ...client };
+          delete cleanClient.latestLastDate;
+          delete cleanClient.latestNextDate;
+          delete cleanClient.latestLastTime;
+          delete cleanClient.latestNextTime;
+
+          setClientFormData({ 
+            ...cleanClient,
+            lastDate: client.latestLastDate !== undefined ? client.latestLastDate : (client.lastDate || ''),
+            nextDate: client.latestNextDate !== undefined ? client.latestNextDate : (client.nextDate || ''),
+            lastTime: client.latestLastTime !== undefined ? client.latestLastTime : (client.lastTime || ''),
+            nextTime: client.latestNextTime !== undefined ? client.latestNextTime : (client.nextTime || ''),
+            memo: client.memo || ''
+          });
+        } else {
+          setClientFormData({
+            id: '', type: '環境測定', clientId: '', clientName: '', location: '', phone: '', contact: '', item: '', amount: '',
+            lastDate: '', lastTime: '', nextDate: '', nextTime: '', memo: ''
+          });
+        }
+        setErrorMessage('');
+        setIsClientModalOpen(true);
+      };
+
+      const handleClientSave = () => {
+        if (!clientFormData.clientName || !clientFormData.clientName.trim()) {
+          setErrorMessage('顧客名は必須項目です。');
+          return;
+        }
+
+        const isDuplicate = clients.some(c => 
+          c.id !== clientFormData.id && 
+          c.clientName.trim() === clientFormData.clientName.trim() &&
+          c.type === clientFormData.type &&
+          (c.location || '').trim() === (clientFormData.location || '').trim()
+        );
+
+        if (isDuplicate) {
+          const proceed = window.confirm(`「${clientFormData.clientName}」は既に同じ種別・測定場所で名簿に登録されています。\n\n重複して登録してもよろしいですか？`);
+          if (!proceed) {
+            return; 
+          }
+        }
+
+        // 保存前に表示用の一時プロパティを確実に除去（localStorage汚染防止）
+        const cleanDataToSave = {
+          ...clientFormData,
+          clientName: clientFormData.clientName.trim(),
+          lastDate: normalizeDateStr(clientFormData.lastDate),
+          nextDate: normalizeDateStr(clientFormData.nextDate)
+        };
+        delete cleanDataToSave.latestLastDate;
+        delete cleanDataToSave.latestNextDate;
+        delete cleanDataToSave.latestLastTime;
+        delete cleanDataToSave.latestNextTime;
+
+        if (cleanDataToSave.id) {
+          const originalClient = clients.find(c => c.id === cleanDataToSave.id);
+          setClients(clients.map(c => c.id === cleanDataToSave.id ? cleanDataToSave : c));
+          
+          // 実績データ (records) への同期（種別変更時にも紐付けが切れないよう修正）
+          if (originalClient) {
+            const related = records.filter(r => r.clientName === originalClient.clientName && r.type === originalClient.type);
+            if (related.length > 0) {
+              related.sort((a, b) => {
+                if (!a.lastDate) return 1;
+                if (!b.lastDate) return -1;
+                return a.lastDate > b.lastDate ? -1 : 1;
+              });
+              const latestRecord = related[0];
+              
+              const updatedRecords = records.map(r => {
+                if (r.id === latestRecord.id) {
+                  return {
+                    ...r,
+                    type: cleanDataToSave.type,
+                    clientName: cleanDataToSave.clientName,
+                    clientId: cleanDataToSave.clientId,
+                    location: cleanDataToSave.location,
+                    phone: cleanDataToSave.phone,
+                    contact: cleanDataToSave.contact,
+                    item: cleanDataToSave.item,
+                    amount: cleanDataToSave.amount,
+                    lastDate: cleanDataToSave.lastDate,
+                    lastTime: cleanDataToSave.lastTime,
+                    nextDate: cleanDataToSave.nextDate,
+                    nextTime: cleanDataToSave.nextTime,
+                    memo: cleanDataToSave.memo
+                  };
+                }
+                if (r.clientName === originalClient.clientName && r.type === originalClient.type) {
+                  return {
+                    ...r,
+                    type: cleanDataToSave.type,
+                    clientName: cleanDataToSave.clientName,
+                    clientId: cleanDataToSave.clientId
+                  };
+                }
+                return r;
+              });
+              setRecords(updatedRecords);
+            }
+          }
+        } else {
+          const newClient = { ...cleanDataToSave, id: 'c' + Date.now().toString() };
+          setClients([...clients, newClient]);
+        }
+        setIsClientModalOpen(false);
+      };
+
+      const handleDeleteClient = (id) => {
+        const target = clients.find(c => c.id === id);
+        if (!target) return;
+        const relatedCount = records.filter(r => r.clientName === target.clientName && r.type === target.type).length;
+        
+        if (relatedCount > 0) {
+          if (window.confirm(`「${target.clientName}」を顧客名簿から削除しますか？\n（関連する作業日程データ ${relatedCount} 件も同時に削除されます）`)) {
+            setClients(clients.filter(c => c.id !== id));
+            setRecords(records.filter(r => !(r.clientName === target.clientName && r.type === target.type)));
+          }
+        } else {
+          if (window.confirm(`「${target.clientName}」を顧客名簿から削除してもよろしいですか？`)) {
+            setClients(clients.filter(c => c.id !== id));
+          }
+        }
+      };
+
+      const openNewModal = (type = (activeTab === 'マスク' ? 'マスク' : '環境測定')) => {
+        setFormData({
+          id: '', type: type, clientId: '', clientName: '', location: '',
+          phone: '', contact: '', lastDate: todayStr, lastTime: '09:00', nextDate: calcNextDate(todayStr, type), nextTime: '09:00',
+          item: type === 'マスク' ? 'マスクフィットテスト' : '', amount: '', memo: ''
+        });
+        setShowSuggestions(false);
+        setErrorMessage('');
+        setIsModalOpen(true);
+      };
+
+      // --- 【修正】完了更新ボタン実行時に大事な備忘メモが消えないよう保持 ---
+      const handleQuickRenew = (record) => {
+        const baseDate = normalizeDateStr(record.nextDate) || todayStr;
+        const displayBaseDate = record.nextDate ? formatDateForDisplay(record.nextDate) : `本日(${formatDateForDisplay(todayStr)})`;
+
+        if (window.confirm(`「${record.clientName}」の測定完了処理を行いますか？\n（予定日「${displayBaseDate}」を前回測定日とし、新たな次回予定日を自動計算して保存します）`)) {
+          const updatedRecord = {
+            ...record, 
+            lastDate: baseDate,
+            nextDate: calcNextDate(baseDate, record.type),
+            memo: record.memo || '' // 持参物等の常時引き継ぎメモを消去せず保持する
+          };
+          
+          delete updatedRecord.isVirtual;
+          delete updatedRecord.nextMonth;
+
+          if (record.id && !String(record.id).startsWith('virtual-')) {
+            setRecords(records.map(r => r.id === record.id ? updatedRecord : r));
+          } else {
+            updatedRecord.id = Date.now().toString();
+            setRecords([...records, updatedRecord]);
+          }
+        }
+      };
+
+      const openEditModal = (record) => {
+        setFormData({ 
+          ...record, memo: record.memo || '', nextDate: record.nextDate || '', nextTime: record.nextTime || ''
+        });
+        setShowSuggestions(false);
+        setErrorMessage('');
+        setIsModalOpen(true);
+      };
+
+      const handleCopy = (record) => {
+        setFormData({
+          ...record, id: '', lastDate: todayStr, lastTime: '09:00', nextDate: calcNextDate(todayStr, record.type), nextTime: '09:00', memo: record.memo || '' 
+        });
+        setShowSuggestions(false);
+        setErrorMessage('');
+        setIsModalOpen(true);
+      };
+
+      // --- 【修正】作業日程からの削除時に仮想データや過去履歴が復活して消せない問題を解消 ---
+      const handleDelete = (record) => {
+        if (String(record.id).startsWith('virtual-')) {
+          const clientId = String(record.id).replace('virtual-', '');
+          if (window.confirm(`「${record.clientName}」は測定実績が未登録の初期データです。\n顧客名簿からも削除してよろしいですか？`)) {
+            setClients(clients.filter(c => c.id !== clientId));
+          }
+          return;
+        }
+        if (window.confirm(`「${record.clientName}（${record.location || '場所未設定'}）」の測定記録を削除してもよろしいですか？`)) {
+          const remaining = records.filter(r => r.id !== record.id);
+          setRecords(remaining);
+          
+          // 同顧客・同種別の記録が他に0件になった場合、顧客マスタの日付情報もクリアして幽霊表示を防ぐ
+          const stillHasRecords = remaining.some(r => r.clientName === record.clientName && r.type === record.type);
+          if (!stillHasRecords) {
+            setClients(clients.map(c => {
+              if (c.clientName === record.clientName && c.type === record.type) {
+                return { ...c, lastDate: '', nextDate: '', lastTime: '', nextTime: '' };
+              }
+              return c;
+            }));
+          }
+        }
+      };
+
+      const handleTypeChange = (newType) => {
+        setFormData(prev => ({
+          ...prev, type: newType,
+          item: newType === 'マスク' ? 'マスクフィットテスト' : prev.item,
+          nextDate: calcNextDate(prev.lastDate, newType)
+        }));
+      };
+
+      const handleLastDateChange = (newDate) => {
+        setFormData(prev => ({
+          ...prev, lastDate: newDate, nextDate: calcNextDate(newDate, prev.type)
+        }));
+      };
+
+      const handleClientNameChange = (e) => {
+        const val = e.target.value;
+        setFormData({ ...formData, clientName: val });
+        if (val.trim().length > 0) {
+          const suggestions = clients.filter(c => 
+            c.clientName.includes(val.trim()) || (c.clientId && c.clientId.includes(val.trim()))
+          );
+          setClientSuggestions(suggestions);
+          setShowSuggestions(true);
+        } else {
+          setShowSuggestions(false);
+        }
+      };
+
+      const selectSuggestion = (client) => {
+        const type = client.type || formData.type;
+        setFormData({
+          ...formData, type: type, clientId: client.clientId || formData.clientId,
+          clientName: client.clientName, phone: client.phone || formData.phone,
+          contact: client.contact || formData.contact,
+          location: client.location || formData.location,
+          item: client.item || (type === 'マスク' ? 'マスクフィットテスト' : formData.item),
+          amount: client.amount || formData.amount,
+          memo: client.memo || formData.memo
+        });
+        setShowSuggestions(false);
+      };
+
+      const handleSave = () => {
+        const normLast = normalizeDateStr(formData.lastDate);
+        const normNext = normalizeDateStr(formData.nextDate);
+
+        if (!formData.clientName || !formData.clientName.trim() || !normLast) {
+          setErrorMessage('顧客名と正しい前回測定日（例: 2026/05/12）は必須項目です。');
+          return;
+        }
+
+        const trimmedName = formData.clientName.trim();
+        const isDuplicate = records.some(r => 
+          r.id !== formData.id && 
+          r.clientName === trimmedName && 
+          (r.location || '') === (formData.location || '') &&
+          r.lastDate === normLast && 
+          r.type === formData.type
+        );
+        if (isDuplicate) {
+          setErrorMessage('同じ顧客名・測定場所で同日の測定データが既に存在します。');
+          return;
+        }
+
+        const dataToSave = { 
+          ...formData, 
+          clientName: trimmedName,
+          lastDate: normLast,
+          nextDate: normNext
+        };
+        delete dataToSave.isVirtual;
+        delete dataToSave.nextMonth;
+
+        // 顧客名簿（clients）に未登録の顧客名・種別の場合は自動で顧客名簿にも追加・同期する
+        const existingClient = clients.find(c => c.clientName === trimmedName && c.type === dataToSave.type);
+        if (!existingClient) {
+          const newClient = {
+            id: 'c' + Date.now().toString(),
+            type: dataToSave.type,
+            clientId: dataToSave.clientId || '',
+            clientName: trimmedName,
+            location: dataToSave.location || '',
+            phone: dataToSave.phone || '',
+            contact: dataToSave.contact || '',
+            item: dataToSave.item || '',
+            amount: dataToSave.amount || '',
+            lastDate: dataToSave.lastDate,
+            lastTime: dataToSave.lastTime || '',
+            nextDate: dataToSave.nextDate,
+            nextTime: dataToSave.nextTime || '',
+            memo: dataToSave.memo || ''
+          };
+          setClients(prev => [...prev, newClient]);
+        } else {
+          // 既存顧客の連絡先や基本情報が更新されていれば同期
+          setClients(prev => prev.map(c => {
+            if (c.id === existingClient.id) {
+              return {
+                ...c,
+                clientId: dataToSave.clientId || c.clientId,
+                phone: dataToSave.phone || c.phone,
+                contact: dataToSave.contact || c.contact,
+                location: dataToSave.location || c.location,
+                item: dataToSave.item || c.item,
+                amount: dataToSave.amount !== '' ? dataToSave.amount : c.amount,
+                memo: dataToSave.memo
+              };
+            }
+            return c;
+          }));
+        }
+
+        if (formData.id && !String(formData.id).startsWith('virtual-')) {
+          setRecords(records.map(r => r.id === formData.id ? dataToSave : r));
+        } else {
+          const newRecord = { ...dataToSave, id: Date.now().toString() };
+          setRecords([...records, newRecord]);
+        }
+        setIsModalOpen(false);
+      };
+
+      const sortedClients = useMemo(() => {
+        let processedClients = clients.map(c => {
+          const relatedRecords = records.filter(r => r.clientName === c.clientName && r.type === c.type);
+          relatedRecords.sort((a, b) => {
+            if (!a.lastDate) return 1;
+            if (!b.lastDate) return -1;
+            return a.lastDate > b.lastDate ? -1 : 1;
+          });
+          const latest = relatedRecords[0];
+          return {
+            ...c,
+            latestLastDate: latest && latest.lastDate ? latest.lastDate : (c.lastDate || ''),
+            latestNextDate: latest && latest.nextDate ? latest.nextDate : (c.nextDate || ''),
+            latestLastTime: latest && latest.lastTime ? latest.lastTime : (c.lastTime || ''),
+            latestNextTime: latest && latest.nextTime ? latest.nextTime : (c.nextTime || ''),
+            memo: latest && latest.memo !== undefined ? latest.memo : (c.memo || '')
+          };
+        });
+
+        let filtered = processedClients.filter(c => 
+          c.clientName.includes(searchTerm) || 
+          (c.clientId && c.clientId.includes(searchTerm)) ||
+          (c.location && c.location.includes(searchTerm))
+        );
+
+        if (clientSortConfig !== null) {
+          filtered.sort((a, b) => {
+            if (clientSortConfig.key === 'type') {
+              const aVal = a.type === '環境測定' ? 0 : 1;
+              const bVal = b.type === '環境測定' ? 0 : 1;
+              if (aVal !== bVal) {
+                return clientSortConfig.direction === 'asc' ? aVal - bVal : bVal - aVal;
+              }
+              return compareValues(a.clientId, b.clientId, 'asc');
+            }
+            return compareValues(a[clientSortConfig.key], b[clientSortConfig.key], clientSortConfig.direction);
+          });
+        }
+        return filtered;
+      }, [clients, records, searchTerm, clientSortConfig]);
+
+      const sortedRecords = useMemo(() => {
+        let processedRecords = allRecords.map(r => ({
+          ...r, nextMonth: calculateNextMonth(r)
+        }));
+
+        let filtered = processedRecords;
+        if (activeTab === '次回予定') {
+          filtered = processedRecords.filter(r => {
+            const isOverdue = r.nextDate && r.nextDate < todayStr;
+            if (showOverdueOnly) {
+              return isOverdue;
+            }
+
+            const isTargetMonth = filterMonth ? (r.nextMonth === filterMonth) : true;
+            if (hideOverdue) {
+              return isTargetMonth && !isOverdue;
+            }
+            return isTargetMonth || isOverdue;
+          });
+        } else {
+          filtered = processedRecords.filter(r => {
+            const isMatchTab = r.type === activeTab;
+            const isMatchSearch = r.clientName.includes(searchTerm) || 
+                                  (r.clientId && r.clientId.includes(searchTerm)) ||
+                                  (r.location && r.location.includes(searchTerm));
+            let match = isMatchTab && isMatchSearch;
+            
+            if (hideOverdue) {
+              const isOverdue = r.nextDate && r.nextDate < todayStr;
+              match = match && !isOverdue;
+            }
+            
+            return match;
+          });
+        }
+
+        if (recordSortConfig !== null) {
+          filtered.sort((a, b) => {
+            return compareValues(a[recordSortConfig.key], b[recordSortConfig.key], recordSortConfig.direction);
+          });
+        }
+        return filtered;
+      }, [allRecords, activeTab, searchTerm, filterMonth, showOverdueOnly, hideOverdue, recordSortConfig, todayStr]);
+
+      const overdueRecordsCount = useMemo(() => {
+        return allRecords.filter(r => r.nextDate && r.nextDate < todayStr).length;
+      }, [allRecords, todayStr]);
+
+      const getTabLabel = (tab) => {
+        switch(tab) {
+          case '環境測定': return '作業日程 (環境)';
+          case 'マスク': return '作業日程 (マスク)';
+          case '顧客名簿': return '顧客名簿一覧';
+          case '次回予定': return '次回測定カレンダー';
+          default: return tab;
+        }
+      };
+
+      return (
+        <div className="min-h-screen bg-gray-50 text-gray-800 font-sans">
+          <header className="bg-blue-900 text-white p-4 shadow-md print:hidden flex justify-between items-center z-20 relative">
+            <div className="flex items-center gap-2">
+              <Shield className="w-6 h-6" />
+              <h1 className="text-xl font-bold tracking-wider">環境測定・マスクフィットテスト管理システム</h1>
+            </div>
+            <div className="flex gap-4">
+              <button onClick={handlePrint} className="flex items-center gap-2 bg-blue-700 hover:bg-blue-600 px-4 py-2 rounded-md transition font-medium shadow-sm">
+                <Printer className="w-4 h-4" /> 印刷する
+              </button>
+            </div>
+          </header>
+
+          <div className="bg-white border-b print:hidden overflow-x-auto">
+            <div className="max-w-7xl mx-auto px-4 flex gap-2 sm:gap-6 min-w-max">
+              {['次回予定', '環境測定', 'マスク', '顧客名簿'].map(tab => (
+                <button
+                  key={tab}
+                  onClick={() => handleTabChange(tab)}
+                  className={`py-4 px-2 font-medium border-b-4 transition-colors flex items-center gap-2
+                    ${activeTab === tab ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}
+                >
+                  {tab === '次回予定' && <Calendar className="w-4 h-4" />}
+                  {tab === '環境測定' && <FileText className="w-4 h-4" />}
+                  {tab === 'マスク' && <Users className="w-4 h-4" />}
+                  {tab === '顧客名簿' && <Contact className="w-4 h-4" />}
+                  {getTabLabel(tab)}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <main className="max-w-7xl mx-auto p-4 py-8">
+            <div className="flex flex-col sm:flex-row justify-between items-end sm:items-center mb-6 gap-4 print:hidden">
+              {activeTab !== '次回予定' ? (
+                <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                  <div className="relative w-full sm:w-72">
+                    <input 
+                      type="text" placeholder="顧客名・番号・測定場所で検索..."
+                      value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
+                      className="w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                    />
+                    <Search className="w-5 h-5 text-gray-400 absolute left-3 top-2.5" />
+                  </div>
+                  {activeTab !== '顧客名簿' && (
+                    <label className={`flex items-center gap-2 cursor-pointer bg-white p-2.5 rounded-lg border shadow-sm transition-colors ${hideOverdue ? 'bg-gray-100 border-gray-300' : ''}`}>
+                      <input 
+                        type="checkbox" checked={hideOverdue} 
+                        onChange={(e) => {
+                          setHideOverdue(e.target.checked);
+                          if (e.target.checked) setShowOverdueOnly(false);
+                        }}
+                        className="w-4 h-4 text-gray-600 focus:ring-gray-500 rounded cursor-pointer"
+                      />
+                      <span className={`text-sm font-bold ${hideOverdue ? 'text-gray-800' : 'text-gray-600'}`}>超過を非表示</span>
+                    </label>
+                  )}
+                  {activeTab === '顧客名簿' && (
+                    <div className="flex items-center gap-3 text-sm font-medium text-gray-600 bg-white px-3 py-2 rounded-lg border shadow-sm">
+                      <div className="flex items-center gap-1.5">
+                        <Users className="w-4 h-4 text-blue-600" />
+                        <span>登録件数:</span>
+                        <span className="font-bold text-gray-900 text-base">{sortedClients.length}</span>
+                        <span>件</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 border-l border-gray-200 pl-3">
+                        <span className="text-xs px-1.5 py-0.5 rounded border border-blue-200 text-blue-700 bg-blue-50">環境</span>
+                        <span className="font-bold text-gray-800">{sortedClients.filter(c => c.type === '環境測定').length}</span>
+                        <span className="text-xs px-1.5 py-0.5 rounded border border-emerald-200 text-emerald-700 bg-emerald-50 ml-1">マスク</span>
+                        <span className="font-bold text-gray-800">{sortedClients.filter(c => c.type === 'マスク').length}</span>
+                      </div>
+                      {searchTerm && <span className="text-xs text-gray-400 border-l border-gray-200 pl-3">全 {clients.length} 件</span>}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                  <div className="flex items-center gap-2 bg-white p-2 rounded-lg border shadow-sm">
+                    <Calendar className="w-5 h-5 text-gray-500" />
+                    <span className="text-sm font-medium">抽出対象月:</span>
+                    <input 
+                      type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)}
+                      className="border-none focus:ring-0 outline-none cursor-pointer"
+                    />
+                    {filterMonth && (
+                      <button onClick={() => setFilterMonth('')} className="text-xs text-blue-600 hover:underline ml-2">全件表示</button>
+                    )}
+                  </div>
+                  
+                  <label className={`flex items-center gap-2 cursor-pointer bg-white p-2.5 rounded-lg border shadow-sm transition-colors ${showOverdueOnly ? 'bg-red-50 border-red-200' : ''}`}>
+                    <input 
+                      type="checkbox" checked={showOverdueOnly} 
+                      onChange={(e) => {
+                        setShowOverdueOnly(e.target.checked);
+                        if (e.target.checked) setHideOverdue(false);
+                      }}
+                      className="w-4 h-4 text-red-600 focus:ring-red-500 rounded cursor-pointer"
+                    />
+                    <span className={`text-sm font-bold flex items-center ${showOverdueOnly ? 'text-red-700' : 'text-gray-600'}`}>
+                      超過のみ表示
+                      {overdueRecordsCount > 0 && (
+                        <span className="bg-red-600 text-white px-1.5 py-0.5 rounded-full text-[10px] leading-none ml-1.5 shadow-inner">
+                          {overdueRecordsCount}
+                        </span>
+                      )}
+                    </span>
+                  </label>
+
+                  <label className={`flex items-center gap-2 cursor-pointer bg-white p-2.5 rounded-lg border shadow-sm transition-colors ${hideOverdue ? 'bg-gray-100 border-gray-300' : ''}`}>
+                    <input 
+                      type="checkbox" checked={hideOverdue} 
+                      onChange={(e) => {
+                        setHideOverdue(e.target.checked);
+                        if (e.target.checked) setShowOverdueOnly(false);
+                      }}
+                      className="w-4 h-4 text-gray-600 focus:ring-gray-500 rounded cursor-pointer"
+                    />
+                    <span className={`text-sm font-bold ${hideOverdue ? 'text-gray-800' : 'text-gray-600'}`}>超過を非表示</span>
+                  </label>
+                </div>
+              )}
+
+              {/* 【修正】顧客名簿タブ以外でも「作業日程の登録」ボタンを表示 */}
+              {activeTab === '顧客名簿' ? (
+                <button 
+                  onClick={(e) => {
+                    e.stopPropagation(); 
+                    openClientModal();
+                  }}
+                  className="flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-5 py-2.5 rounded-lg shadow-sm transition w-full sm:w-auto justify-center font-medium ml-auto"
+                >
+                  <Plus className="w-5 h-5" />
+                  新規顧客の登録
+                </button>
+              ) : (
+                <button 
+                  onClick={(e) => {
+                    e.stopPropagation(); 
+                    openNewModal();
+                  }}
+                  className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg shadow-sm transition w-full sm:w-auto justify-center font-medium ml-auto"
+                >
+                  <Plus className="w-5 h-5" />
+                  作業日程の登録
+                </button>
+              )}
+            </div>
+
+            <div id="print-root">
+              <div className="hidden print:block mb-6">
+                <h2 className="text-2xl font-bold border-b-2 border-gray-800 pb-2">{getTabLabel(activeTab)}</h2>
+                {activeTab === '次回予定' && filterMonth && !showOverdueOnly && (
+                  <p className="mt-2 text-lg">対象月: {filterMonth.replace('-', '年')}月</p>
+                )}
+                {activeTab === '次回予定' && showOverdueOnly && (
+                  <p className="mt-2 text-lg text-red-600 font-bold">※ 測定予定日超過リスト</p>
+                )}
+              </div>
+
+              <div className="bg-white rounded-xl shadow-sm border overflow-x-auto print:shadow-none print:border-none print:overflow-visible">
+                {activeTab === '顧客名簿' ? (
+                  <table className="w-full text-left border-collapse">
+                    <thead className="bg-gray-50 text-gray-600 text-sm border-b print:bg-gray-200">
+                      <tr>
+                        <SortableHeader label="種別" sortKey="type" currentSort={clientSortConfig} requestSort={requestClientSort} className="w-16 whitespace-nowrap" />
+                        <SortableHeader label="依頼者NO." sortKey="clientId" currentSort={clientSortConfig} requestSort={requestClientSort} className="w-20 whitespace-nowrap" />
+                        <SortableHeader label="顧客名" sortKey="clientName" currentSort={clientSortConfig} requestSort={requestClientSort} className="min-w-[140px]" />
+                        <th className="px-2 py-2.5 font-semibold">測定場所</th>
+                        <SortableHeader label="前回測定" sortKey="latestLastDate" currentSort={clientSortConfig} requestSort={requestClientSort} className="w-24 whitespace-nowrap" />
+                        <SortableHeader label="次回測定" sortKey="latestNextDate" currentSort={clientSortConfig} requestSort={requestClientSort} className="w-24 text-blue-800 whitespace-nowrap" />
+                        <th className="px-2 py-2.5 font-semibold w-24">担当者名</th>
+                        <th className="px-2 py-2.5 font-semibold w-24">電話番号</th>
+                        <th className="px-2 py-2.5 font-semibold text-center print:hidden whitespace-nowrap w-24">アクション</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y text-sm">
+                      {sortedClients.length === 0 ? (
+                        <tr><td colSpan="9" className="px-2 py-4 text-center text-gray-500">登録されている顧客がいません。</td></tr>
+                      ) : (
+                        sortedClients.map(client => (
+                          <tr key={client.id} className="hover:bg-blue-50 transition-colors group print:break-inside-avoid">
+                            <td className="px-2 py-2">
+                              <span className={`text-xs px-1.5 py-0.5 rounded border ${client.type === '環境測定' ? 'border-blue-200 text-blue-700 bg-blue-50' : 'border-emerald-200 text-emerald-700 bg-emerald-50'}`}>
+                                {client.type === '環境測定' ? '環境' : 'マスク'}
+                              </span>
+                            </td>
+                            <td className="px-2 py-2 text-gray-500 font-medium">{client.clientId || '-'}</td>
+                            <td className="px-2 py-2 font-bold text-gray-900">{client.clientName}</td>
+                            <td className="px-2 py-2 text-gray-600">{client.location || '-'}</td>
+                            <td className="px-2 py-2 text-gray-600 font-medium whitespace-nowrap">{formatDateForDisplay(client.latestLastDate) || '-'}</td>
+                            <td className="px-2 py-2 text-blue-800 font-bold whitespace-nowrap">{formatDateForDisplay(client.latestNextDate) || '-'}</td>
+                            <td className="px-2 py-2">{client.contact || '-'}</td>
+                            <td className="px-2 py-2 text-xs">{client.phone || '-'}</td>
+                            <td className="px-2 py-2 text-center print:hidden">
+                              {/* 【修正】タッチ端末でもボタンが見えるよう常時薄く表示しホバーで濃くする */}
+                              <div className="flex justify-center items-center gap-1 opacity-100 sm:opacity-60 sm:group-hover:opacity-100 transition-opacity">
+                                <button onClick={() => openClientModal(client)} className="p-1 text-blue-600 hover:bg-blue-100 rounded" title="顧客情報を編集"><Edit2 className="w-4 h-4" /></button>
+                                <button onClick={() => handleDeleteClient(client.id)} className="p-1 text-red-600 hover:bg-red-100 rounded ml-1" title="削除"><Trash2 className="w-4 h-4" /></button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                ) : (
+                  <table className="w-full text-left border-collapse">
+                    <thead className="bg-gray-50 text-gray-600 text-sm border-b print:bg-gray-200">
+                      <tr>
+                        {activeTab === '次回予定' && <SortableHeader label="種別" sortKey="type" currentSort={recordSortConfig} requestSort={requestRecordSort} className="w-16 whitespace-nowrap" />}
+                        <SortableHeader label="NO." sortKey="clientId" currentSort={recordSortConfig} requestSort={requestRecordSort} className="w-20 whitespace-nowrap" />
+                        <SortableHeader label="顧客名" sortKey="clientName" currentSort={recordSortConfig} requestSort={requestRecordSort} className="min-w-[140px]" />
+                        <th className="px-2 py-2.5 font-semibold">測定場所</th>
+                        <th className="px-2 py-2.5 font-semibold w-24">担当者名</th>
+                        <SortableHeader label="前回測定" sortKey="lastDate" currentSort={recordSortConfig} requestSort={requestRecordSort} className="w-24 whitespace-nowrap" />
+                        <SortableHeader label="次回予定" sortKey="nextDate" currentSort={recordSortConfig} requestSort={requestRecordSort} className="w-32 text-blue-800 bg-blue-50/50 whitespace-nowrap" />
+                        <th className="px-2 py-2.5 font-semibold w-20 text-right whitespace-nowrap">金額(円)</th>
+                        <th className="px-2 py-2.5 font-semibold">測定項目</th>
+                        {activeTab === '次回予定' && <th className="px-2 py-2.5 font-semibold w-48 bg-yellow-50/50">交渉履歴 / メモ</th>}
+                        <th className="px-2 py-2.5 font-semibold text-center print:hidden whitespace-nowrap w-24">アクション</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y text-sm">
+                      {sortedRecords.length === 0 ? (
+                        <tr><td colSpan="12" className="px-2 py-4 text-center text-gray-500">データが見つかりません。</td></tr>
+                      ) : (
+                        sortedRecords.map(record => {
+                          const isOverdue = record.nextDate && record.nextDate < todayStr;
+                          return (
+                            <tr 
+                              key={record.id} 
+                              className={`transition-colors group print:break-inside-avoid ${isOverdue ? 'bg-red-50 hover:bg-red-100' : 'hover:bg-blue-50'}`}
+                            >
+                              {activeTab === '次回予定' && (
+                                <td className="px-2 py-2">
+                                  <span className={`text-xs px-1.5 py-0.5 rounded border ${record.type === '環境測定' ? 'border-blue-200 text-blue-700 bg-blue-50' : 'border-emerald-200 text-emerald-700 bg-emerald-50'}`}>
+                                    {record.type === '環境測定' ? '環境' : 'マスク'}
+                                  </span>
+                                </td>
+                              )}
+                              <td className="px-2 py-2 text-gray-500">{record.clientId}</td>
+                              <td className={`px-2 py-2 font-bold ${isOverdue ? 'text-red-900' : 'text-gray-900'}`}>{record.clientName}</td>
+                              <td className="px-2 py-2">{record.location}</td>
+                              <td className="px-2 py-2">
+                                <div className="flex flex-col"><span>{record.contact}</span><span className="text-xs opacity-70">{record.phone}</span></div>
+                              </td>
+                              <td className="px-2 py-2">
+                                <div className="flex flex-col whitespace-nowrap"><span>{formatDateForDisplay(record.lastDate)}</span><span className="text-xs opacity-70">{record.lastTime}</span></div>
+                              </td>
+                              <td className={`px-2 py-2 font-medium ${isOverdue ? 'bg-red-100/50' : 'bg-blue-50/20'}`}>
+                                <div className="flex flex-col whitespace-nowrap">
+                                  <span className={`${isOverdue ? 'text-red-800 font-bold' : 'text-blue-800'}`}>
+                                    {formatDateForDisplay(record.nextDate) || '-'}
+                                    {isOverdue && <span className="ml-1 text-[10px] bg-red-600 text-white px-1 py-0.5 rounded">超過</span>}
+                                  </span>
+                                  <span className={`text-xs flex items-center gap-1 ${isOverdue ? 'text-red-600' : 'text-blue-600'}`}>
+                                    <Clock className="w-3 h-3" /> {record.nextTime || '-'}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="px-2 py-2 text-right font-mono text-gray-700 whitespace-nowrap">
+                                {record.amount && !isNaN(Number(record.amount)) ? Number(record.amount).toLocaleString() : '-'}
+                              </td>
+                              <td className="px-2 py-2 text-gray-600">{record.item}</td>
+                              {activeTab === '次回予定' && (
+                                <td className={`px-2 py-2 ${isOverdue ? 'bg-red-100/30' : 'bg-yellow-50/20'}`}>
+                                  <div className="text-xs text-gray-700 whitespace-pre-wrap leading-relaxed line-clamp-3 group-hover:line-clamp-none transition-all">
+                                    {record.memo ? (
+                                      <span className="flex gap-1 items-start">
+                                        <MessageSquareText className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${isOverdue ? 'text-red-500' : 'text-yellow-600'}`} />
+                                        {record.memo}
+                                      </span>
+                                    ) : <span className="text-gray-300">-</span>}
+                                  </div>
+                                </td>
+                              )}
+                              <td className="px-2 py-2 text-center print:hidden">
+                                <div className="flex justify-center items-center gap-1 opacity-100 sm:opacity-60 sm:group-hover:opacity-100 transition-opacity">
+                                  {activeTab === '次回予定' ? (
+                                    <>
+                                      <button onClick={(e) => { e.stopPropagation(); openEditModal(record); }} className="p-1 text-blue-600 hover:bg-blue-100 rounded" title="詳細・メモ等を編集"><Edit2 className="w-4 h-4" /></button>
+                                      <button onClick={(e) => { e.stopPropagation(); handleQuickRenew(record); }} className="flex items-center gap-1 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-1.5 py-1 rounded border border-emerald-200 transition-colors ml-1 shadow-sm whitespace-nowrap" title="測定完了として日程を更新します">
+                                        <RefreshCw className="w-3 h-3" /> 完了更新
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <button onClick={(e) => { e.stopPropagation(); openEditModal(record); }} className="p-1 text-blue-600 hover:bg-blue-100 rounded" title="編集"><Edit2 className="w-4 h-4" /></button>
+                                      <button onClick={(e) => { e.stopPropagation(); handleCopy(record); }} className="flex items-center gap-1 text-xs font-medium text-green-700 bg-green-50 hover:bg-green-100 px-1.5 py-1 rounded border border-green-200 transition-colors ml-1 whitespace-nowrap" title="この情報から新しい記録を追加します"><Plus className="w-3 h-3" /> 記録追加</button>
+                                      <button onClick={(e) => { e.stopPropagation(); handleDelete(record); }} className="p-1 text-red-600 hover:bg-red-100 rounded ml-1" title="削除"><Trash2 className="w-4 h-4" /></button>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          )
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+          </main>
+
+          {/* 顧客登録・編集モーダル (マスター用) */}
+          {isClientModalOpen && clientFormData && (
+            <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 print:hidden">
+              <div 
+                className="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto"
+                onKeyDown={handleKeyDownForNext}
+              >
+                <div className="sticky top-0 bg-white border-b px-6 py-4 flex justify-between items-center z-10">
+                  <h2 className="text-xl font-bold flex items-center gap-2">
+                    {clientFormData.id ? <Edit2 className="w-5 h-5 text-blue-600" /> : <Contact className="w-5 h-5 text-green-600" />}
+                    {clientFormData.id ? '顧客情報の編集' : '新規顧客の登録'}
+                  </h2>
+                  <button onClick={() => setIsClientModalOpen(false)} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
+                </div>
+                <div className="p-6 space-y-6">
+                  {errorMessage && (
+                    <div className="bg-red-50 text-red-600 p-3 rounded-lg flex items-start gap-2 text-sm">
+                      <AlertCircle className="w-5 h-5 shrink-0" /> <p>{errorMessage}</p>
+                    </div>
+                  )}
+                  <div className="bg-gray-50 p-4 rounded-lg border border-gray-200">
+                    <label className="block text-sm font-bold text-gray-700 mb-2">この顧客の主な測定種別</label>
+                    <div className="flex gap-4">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input 
+                          type="radio" 
+                          name="clientType" 
+                          value="環境測定" 
+                          checked={clientFormData.type === '環境測定'} 
+                          onChange={e => {
+                            const newType = e.target.value;
+                            setClientFormData(prev => ({...prev, type: newType, nextDate: calcNextDate(prev.lastDate, newType)}));
+                          }} 
+                          className="w-4 h-4 text-blue-600 focus:ring-blue-500"
+                        />
+                        <span className="font-medium text-gray-700">環境測定</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input 
+                          type="radio" 
+                          name="clientType" 
+                          value="マスク" 
+                          checked={clientFormData.type === 'マスク'} 
+                          onChange={e => {
+                            const newType = e.target.value;
+                            setClientFormData(prev => ({
+                              ...prev, 
+                              type: newType, 
+                              item: 'マスクフィットテスト', 
+                              nextDate: calcNextDate(prev.lastDate, newType)
+                            }));
+                          }} 
+                          className="w-4 h-4 text-emerald-600 focus:ring-emerald-500"
+                        />
+                        <span className="font-medium text-gray-700">マスクフィットテスト</span>
+                      </label>
+                    </div>
+                  </div>
+                  <div className="bg-blue-50/50 p-4 rounded-lg border border-blue-100 space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div className="md:col-span-2">
+                        <label className="block text-sm font-medium text-gray-700 mb-1">顧客名 <span className="text-red-500">*</span></label>
+                        <input type="text" value={clientFormData.clientName} onChange={e => setClientFormData({...clientFormData, clientName: e.target.value})} className="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 border-gray-300 bg-white" placeholder="例: 株式会社サンプル"/>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">依頼者番号</label>
+                        <input type="text" value={clientFormData.clientId} onChange={e => setClientFormData({...clientFormData, clientId: e.target.value})} className="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 bg-white"/>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">担当者名</label>
+                        <input type="text" value={clientFormData.contact} onChange={e => setClientFormData({...clientFormData, contact: e.target.value})} className="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 bg-white"/>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">電話番号</label>
+                        <input type="tel" value={clientFormData.phone} onChange={e => setClientFormData({...clientFormData, phone: e.target.value})} className="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 bg-white"/>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="bg-gray-50 p-4 rounded-lg border border-gray-200 space-y-4">
+                    <div className="flex items-center gap-2 mb-2">
+                      <FileText className="w-4 h-4 text-gray-600" />
+                      <span className="text-sm font-semibold text-gray-800">基本測定情報（作業日程の初期値になります）</span>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                      <div className="md:col-span-4">
+                        <label className="block text-sm font-medium text-gray-700 mb-1">測定場所</label>
+                        <input type="text" value={clientFormData.location} onChange={e => setClientFormData({...clientFormData, location: e.target.value})} className="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 bg-white" />
+                      </div>
+                      <div className="md:col-span-4">
+                        <label className="block text-sm font-medium text-gray-700 mb-1">測定項目</label>
+                        <input type="text" value={clientFormData.item} onChange={e => setClientFormData({...clientFormData, item: e.target.value})} className="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 bg-white" />
+                      </div>
+                      <div className="md:col-span-4">
+                        <label className="block text-sm font-medium text-gray-700 mb-1">基本金額 (円)</label>
+                        <input type="number" value={clientFormData.amount} onChange={e => setClientFormData({...clientFormData, amount: e.target.value})} className="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 bg-white text-right font-mono" placeholder="例: 35000"/>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-white border rounded-lg overflow-hidden">
+                    <div className="flex items-center gap-2 p-4 pb-0 bg-gray-50/50">
+                      <Calendar className="w-4 h-4 text-gray-600" />
+                      <span className="text-sm font-semibold text-gray-800">予定・実績管理（任意）</span>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x">
+                      <div className="p-4 bg-gray-50/50">
+                        <label className="block text-xs font-medium text-gray-500 mb-1">前回測定日</label>
+                        <CustomDateInput 
+                          value={clientFormData.lastDate || ''} 
+                          onChange={val => setClientFormData(prev => ({...prev, lastDate: val, nextDate: calcNextDate(val, prev.type)}))} 
+                          className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 font-medium bg-white"
+                        />
+                        <label className="block text-xs font-medium text-gray-500 mb-1 mt-3">開始時間</label>
+                        <input 
+                          type="time" 
+                          value={clientFormData.lastTime || ''} 
+                          onChange={e => {
+                            const val = e.target.value;
+                            setClientFormData(prev => ({...prev, lastTime: val, nextTime: val}));
+                          }} 
+                          className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 bg-white"
+                        />
+                      </div>
+                      <div className="p-4 bg-blue-50/30">
+                        <h3 className="text-xs font-medium text-blue-700 mb-1 flex items-center justify-between">
+                          次回測定日 <span className="text-[10px] font-normal text-blue-600 bg-blue-100 px-1.5 py-0.5 rounded">自動計算・修正可</span>
+                        </h3>
+                        <CustomDateInput 
+                          value={clientFormData.nextDate || ''} 
+                          onChange={(val) => setClientFormData({...clientFormData, nextDate: val})} 
+                          className="w-full p-2 border border-blue-200 rounded focus:ring-2 focus:ring-blue-500 font-medium bg-white"
+                        />
+                        <label className="block text-xs font-medium text-blue-700 mb-1 mt-3">予定時間</label>
+                        <input 
+                          type="time" 
+                          value={clientFormData.nextTime || ''} 
+                          onChange={e => setClientFormData(prev => ({...prev, nextTime: e.target.value}))} 
+                          className="w-full p-2 border border-blue-200 rounded focus:ring-2 focus:ring-blue-500 bg-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div>
+                    <label className="block text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">
+                      <MessageSquareText className="w-4 h-4 text-yellow-600" /> 交渉履歴 / メモ
+                    </label>
+                    <textarea 
+                      value={clientFormData.memo || ''} 
+                      onChange={e => setClientFormData({...clientFormData, memo: e.target.value})} 
+                      className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 min-h-[80px] bg-yellow-50/30 text-sm" 
+                      placeholder="（例）次回は測定の1ヶ月前に電話連絡を希望。"
+                    />
+                  </div>
+
+                </div>
+                <div className="border-t p-4 bg-gray-50 flex justify-end gap-3 sticky bottom-0">
+                  <button onClick={() => setIsClientModalOpen(false)} className="px-4 py-2 border border-gray-300 rounded text-gray-700 hover:bg-gray-100 font-medium">キャンセル</button>
+                  <button onClick={handleClientSave} className="px-6 py-2 bg-green-600 text-white rounded hover:bg-green-700 font-medium shadow-sm flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4" /> 顧客情報を保存する
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 記録（作業日程）登録・編集・更新モーダル */}
+          {isModalOpen && formData && (
+            <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 print:hidden">
+              <div 
+                className="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto"
+                onKeyDown={handleKeyDownForNext}
+              >
+                <div className="sticky top-0 bg-white border-b px-6 py-4 flex justify-between items-center z-10">
+                  <h2 className="text-xl font-bold flex items-center gap-2">
+                    {formData.id && !String(formData.id).startsWith('virtual-') ? <Edit2 className="w-5 h-5 text-blue-600" /> : <Plus className="w-5 h-5 text-green-600" />}
+                    {formData.id && !String(formData.id).startsWith('virtual-') ? '記録・メモの編集 / 日程更新' : '作業日程の登録'}
+                  </h2>
+                  <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
+                </div>
+                <div className="p-6 space-y-6">
+                  {errorMessage && (
+                    <div className="bg-red-50 text-red-600 p-3 rounded-lg flex items-start gap-2 text-sm">
+                      <AlertCircle className="w-5 h-5 shrink-0" /> <p>{errorMessage}</p>
+                    </div>
+                  )}
+                  <div className="bg-gray-50 p-4 rounded-lg border border-gray-200">
+                    <label className="block text-sm font-bold text-gray-700 mb-2">測定の種別を選択</label>
+                    <div className="flex gap-4">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input type="radio" name="type" value="環境測定" checked={formData.type === '環境測定'} onChange={e => handleTypeChange(e.target.value)} className="w-4 h-4 text-blue-600 focus:ring-blue-500"/>
+                        <span className="font-medium text-gray-700">環境測定</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input type="radio" name="type" value="マスク" checked={formData.type === 'マスク'} onChange={e => handleTypeChange(e.target.value)} className="w-4 h-4 text-emerald-600 focus:ring-emerald-500"/>
+                        <span className="font-medium text-gray-700">マスクフィットテスト</span>
+                      </label>
+                    </div>
+                  </div>
+                  <div className="bg-blue-50/50 p-4 rounded-lg border border-blue-100 space-y-4">
+                    <div className="flex items-center gap-2 mb-2">
+                      <CheckCircle2 className="w-4 h-4 text-blue-600" />
+                      <span className="text-sm font-semibold text-blue-800">顧客情報（マスターと連動）</span>
+                      <span className="text-xs text-blue-600 ml-auto">※名簿から選択で自動入力（新規顧客は自動名簿登録）</span>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div className="md:col-span-2 relative">
+                        <label className="block text-sm font-medium text-gray-700 mb-1">顧客名 <span className="text-red-500">*</span></label>
+                        {/* 【修正】フォーカスを外した際にサジェストが閉じるよう onBlur を追加 */}
+                        <input 
+                          type="text" 
+                          value={formData.clientName} 
+                          onChange={handleClientNameChange} 
+                          onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
+                          className="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 border-gray-300 bg-white" 
+                          placeholder="入力して名簿から検索..."
+                        />
+                        {showSuggestions && clientSuggestions.length > 0 && (
+                          <ul className="absolute z-20 w-full bg-white border border-gray-200 rounded-md shadow-lg mt-1 max-h-48 overflow-y-auto">
+                            {clientSuggestions.map((c, idx) => (
+                              <li 
+                                key={idx} 
+                                onMouseDown={(e) => { e.preventDefault(); selectSuggestion(c); }}
+                                className="p-2 hover:bg-blue-50 cursor-pointer border-b last:border-b-0 text-sm flex justify-between items-center"
+                              >
+                                <div>
+                                  <span className="font-medium">{c.clientName}</span>
+                                  {c.location && <span className="text-xs text-gray-500 ml-2">({c.location})</span>}
+                                </div>
+                                <span className="text-xs text-gray-500">ID:{c.clientId || '-'}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">依頼者番号</label>
+                        <input type="text" value={formData.clientId} onChange={e => setFormData({...formData, clientId: e.target.value})} className="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 bg-white"/>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">担当者名</label>
+                        <input type="text" value={formData.contact} onChange={e => setFormData({...formData, contact: e.target.value})} className="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 bg-white"/>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">電話番号</label>
+                        <input type="tel" value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} className="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 bg-white"/>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    <div className="md:col-span-4">
+                      <label className="block text-sm font-medium text-gray-700 mb-1">測定場所</label>
+                      <input type="text" value={formData.location} onChange={e => setFormData({...formData, location: e.target.value})} className="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500" />
+                    </div>
+                    <div className="md:col-span-4">
+                      <label className="block text-sm font-medium text-gray-700 mb-1">測定項目</label>
+                      <input type="text" value={formData.item} onChange={e => setFormData({...formData, item: e.target.value})} className="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500" />
+                    </div>
+                    <div className="md:col-span-4">
+                      <label className="block text-sm font-medium text-gray-700 mb-1">金額 (円)</label>
+                      <input type="number" value={formData.amount} onChange={e => setFormData({...formData, amount: e.target.value})} className="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 text-right font-mono" placeholder="例: 35000"/>
+                    </div>
+                  </div>
+                  <div className="bg-white border rounded-lg overflow-hidden">
+                    <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x">
+                      <div className="p-4 bg-gray-50/50">
+                        <h3 className="text-sm font-bold text-gray-700 mb-3">前回実施した日時</h3>
+                        <div className="space-y-3">
+                          <div>
+                            <label className="block text-xs font-medium text-gray-500 mb-1">測定日 <span className="text-red-500">*</span></label>
+                            <CustomDateInput 
+                              value={formData.lastDate}
+                              onChange={handleLastDateChange}
+                              className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 font-medium bg-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-gray-500 mb-1">開始時間</label>
+                            <input 
+                              type="time" 
+                              value={formData.lastTime}
+                              onChange={e => {
+                                const val = e.target.value;
+                                setFormData(prev => ({...prev, lastTime: val, nextTime: val}));
+                              }}
+                              className="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                      <div className="p-4 bg-blue-50/30">
+                        <h3 className="text-sm font-bold text-blue-800 mb-3 flex items-center justify-between">
+                          次回予定する日時 <span className="text-[10px] font-normal text-blue-600 bg-blue-100 px-1.5 py-0.5 rounded">自動計算・修正可</span>
+                        </h3>
+                        <div className="space-y-3">
+                          <div>
+                            <label className="block text-xs font-medium text-blue-700 mb-1">次回予定日</label>
+                            <CustomDateInput value={formData.nextDate} onChange={(val) => setFormData({...formData, nextDate: val})} className="w-full p-2 border border-blue-200 rounded focus:ring-2 focus:ring-blue-500 font-medium bg-white"/>
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-blue-700 mb-1">予定時間</label>
+                            <input type="time" value={formData.nextTime || ''} onChange={e => setFormData({...formData, nextTime: e.target.value})} className="w-full p-2 border border-blue-200 rounded focus:ring-2 focus:ring-blue-500 bg-white"/>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">
+                      <MessageSquareText className="w-4 h-4 text-yellow-600" /> 交渉履歴 / メモ
+                    </label>
+                    <textarea value={formData.memo || ''} onChange={e => setFormData({...formData, memo: e.target.value})} className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 min-h-[80px] bg-yellow-50/30 text-sm" placeholder="（例）次回は測定の1ヶ月前に電話連絡を希望。"/>
+                  </div>
+                </div>
+                <div className="border-t p-4 bg-gray-50 flex justify-end gap-3 sticky bottom-0">
+                  <button onClick={() => setIsModalOpen(false)} className="px-4 py-2 border border-gray-300 rounded text-gray-700 hover:bg-gray-100 font-medium">キャンセル</button>
+                  <button onClick={handleSave} className="px-6 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 font-medium shadow-sm flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4" /> 日程を保存する
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // --- レンダリングの実行 ---
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>

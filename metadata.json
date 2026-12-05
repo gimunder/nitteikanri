@@ -1,0 +1,6 @@
+{
+  "name": "環境測定・マスク管理システム",
+  "description": "環境測定およびマスクフィットテストの作業日程、次回予定、顧客名簿を一元管理する業務アプリケーション",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
