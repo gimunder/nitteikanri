@@ -19,6 +19,8 @@ export interface ClientRecord {
   contact: string;
   item: string;
   amount: string;
+  /** Custom measurement cycle in months (defaults to 6 for 環境測定, 12 for マスク) */
+  intervalMonths?: number;
   lastDate?: string;
   lastTime?: string;
   nextDate?: string;
@@ -41,6 +43,7 @@ export interface WorkRecord {
   nextTime: string;
   item: string;
   amount: string;
+  intervalMonths?: number;
   memo: string;
 }
 
@@ -68,6 +71,7 @@ export type ClientSortKey =
   | 'type'
   | 'clientId'
   | 'clientName'
+  | 'intervalMonths'
   | 'latestLastDate'
   | 'latestNextDate';
 

@@ -25,7 +25,9 @@ import {
   formatDateForDisplay,
   formatLocalYMD,
   formatYearMonthLabel,
+  getDefaultIntervalMonths,
   normalizeDateStr,
+  resolveIntervalMonths,
 } from './utils/dateUtils';
 import {
   buildClientsWithLatest,
@@ -305,6 +307,7 @@ export default function App() {
       contact: '',
       item: '',
       amount: '',
+      intervalMonths: getDefaultIntervalMonths('環境測定'),
       lastDate: '',
       lastTime: '',
       nextDate: '',
@@ -324,11 +327,63 @@ export default function App() {
       contact: client.contact,
       item: client.item,
       amount: client.amount,
+      intervalMonths: resolveIntervalMonths(client.intervalMonths, client.type),
       lastDate: client.latestLastDate,
       lastTime: client.latestLastTime,
       nextDate: client.latestNextDate,
       nextTime: client.latestNextTime,
       memo: client.latestMemo,
+    });
+  };
+
+  const handleChangeClientInterval = (client: ClientWithLatest, months: number) => {
+    const prevClients = clients;
+    const prevRecords = records;
+    const recalculatedNext = client.latestLastDate
+      ? calcNextDate(client.latestLastDate, client.type, months)
+      : client.latestNextDate;
+
+    setClients((prev) =>
+      prev.map((c) =>
+        c.id === client.id
+          ? {
+              ...c,
+              intervalMonths: months,
+              nextDate: recalculatedNext || c.nextDate || '',
+            }
+          : c
+      )
+    );
+
+    setRecords((prev) => {
+      const related = prev.filter((r) => isRecordLinkedToClient(r, client));
+      if (related.length === 0) return prev;
+      const latestId = related.reduce((best, curr) =>
+        curr.lastDate >= best.lastDate ? curr : best
+      ).id;
+
+      return prev.map((r) => {
+        if (!isRecordLinkedToClient(r, client)) return r;
+        if (r.id === latestId) {
+          return {
+            ...r,
+            intervalMonths: months,
+            nextDate: r.lastDate ? calcNextDate(r.lastDate, r.type, months) : r.nextDate,
+          };
+        }
+        return { ...r, intervalMonths: months };
+      });
+    });
+
+    showToast({
+      text: `「${client.clientName}」の測定周期を ${months}ヶ月 に変更しました${
+        recalculatedNext ? `（次回予定: ${formatDateForDisplay(recalculatedNext)}）` : ''
+      }。`,
+      tone: 'success',
+      onUndo: () => {
+        setClients(prevClients);
+        setRecords(prevRecords);
+      },
     });
   };
 
@@ -343,6 +398,7 @@ export default function App() {
       contact: values.contact,
       item: values.item,
       amount: values.amount,
+      intervalMonths: values.intervalMonths,
       lastDate: values.lastDate,
       lastTime: values.lastTime,
       nextDate: values.nextDate,
@@ -385,6 +441,7 @@ export default function App() {
                 contact: cleanClient.contact,
                 item: cleanClient.item,
                 amount: cleanClient.amount,
+                intervalMonths: cleanClient.intervalMonths,
                 lastDate: cleanClient.lastDate || r.lastDate,
                 lastTime: cleanClient.lastTime ?? r.lastTime,
                 nextDate: cleanClient.nextDate || r.nextDate,
@@ -398,6 +455,7 @@ export default function App() {
               type: cleanClient.type,
               clientId: cleanClient.clientId,
               clientName: cleanClient.clientName,
+              intervalMonths: cleanClient.intervalMonths,
             };
           });
         });
@@ -448,6 +506,7 @@ export default function App() {
   // --- Record CRUD ---
   const openNewRecordModal = () => {
     const defaultType: MeasurementType = activeTab === 'マスク' ? 'マスク' : '環境測定';
+    const defaultInterval = getDefaultIntervalMonths(defaultType);
     setRecordModalValues({
       id: '',
       type: defaultType,
@@ -458,10 +517,11 @@ export default function App() {
       contact: '',
       lastDate: todayStr,
       lastTime: '09:00',
-      nextDate: calcNextDate(todayStr, defaultType),
+      nextDate: calcNextDate(todayStr, defaultType, defaultInterval),
       nextTime: '09:00',
       item: defaultType === 'マスク' ? 'マスクフィットテスト' : '',
       amount: '',
+      intervalMonths: defaultInterval,
       memo: '',
     });
   };
@@ -482,11 +542,13 @@ export default function App() {
       nextTime: row.nextTime,
       item: row.item,
       amount: row.amount,
+      intervalMonths: resolveIntervalMonths(row.intervalMonths, row.type),
       memo: row.memo,
     });
   };
 
   const openCopyRecordModal = (row: ScheduleRow) => {
+    const interval = resolveIntervalMonths(row.intervalMonths, row.type);
     setRecordModalValues({
       id: '',
       clientMasterId: row.clientMasterId,
@@ -498,10 +560,11 @@ export default function App() {
       contact: row.contact,
       lastDate: todayStr,
       lastTime: row.nextTime || row.lastTime || '09:00',
-      nextDate: calcNextDate(todayStr, row.type),
+      nextDate: calcNextDate(todayStr, row.type, interval),
       nextTime: row.nextTime || row.lastTime || '09:00',
       item: row.item,
       amount: row.amount,
+      intervalMonths: interval,
       memo: row.memo,
     });
   };
@@ -531,6 +594,7 @@ export default function App() {
         contact: values.contact,
         item: values.item,
         amount: values.amount,
+        intervalMonths: values.intervalMonths,
         lastDate: values.lastDate,
         lastTime: values.lastTime,
         nextDate: values.nextDate,
@@ -550,6 +614,7 @@ export default function App() {
                 location: values.location || c.location,
                 item: values.item || c.item,
                 amount: values.amount !== '' ? values.amount : c.amount,
+                intervalMonths: values.intervalMonths,
                 lastDate: values.lastDate,
                 lastTime: values.lastTime,
                 nextDate: values.nextDate,
@@ -577,6 +642,7 @@ export default function App() {
       nextTime: values.nextTime,
       item: values.item,
       amount: values.amount,
+      intervalMonths: values.intervalMonths,
       memo: values.memo,
     };
 
@@ -592,15 +658,16 @@ export default function App() {
   };
 
   const requestQuickRenew = (row: ScheduleRow) => {
+    const interval = resolveIntervalMonths(row.intervalMonths, row.type);
     const baseDate = normalizeDateStr(row.effectiveNextDate) || todayStr;
-    const newNextDate = calcNextDate(baseDate, row.type);
+    const newNextDate = calcNextDate(baseDate, row.type, interval);
     const displayBaseDate = row.effectiveNextDate
       ? formatDateForDisplay(row.effectiveNextDate)
       : `本日 (${formatDateForDisplay(todayStr)})`;
 
     setConfirmDialog({
       title: '測定完了として更新しますか？',
-      message: `対象: ${row.clientName}${row.location ? `（${row.location}）` : ''}\n前回測定日を ${displayBaseDate}、次回予定日を ${formatDateForDisplay(newNextDate)} に更新します。\n交渉履歴・メモはそのまま引き継がれます。`,
+      message: `対象: ${row.clientName}${row.location ? `（${row.location}）` : ''}（周期: ${interval}ヶ月）\n前回測定日を ${displayBaseDate}、次回予定日を ${formatDateForDisplay(newNextDate)} に更新します。\n交渉履歴・メモはそのまま引き継がれます。`,
       confirmLabel: '完了更新を実行',
       tone: 'success',
       onConfirm: () => {
@@ -619,6 +686,7 @@ export default function App() {
           contact: row.contact,
           item: row.item,
           amount: row.amount,
+          intervalMonths: interval,
           lastDate: baseDate,
           lastTime: newLastTime,
           nextDate: newNextDate,
@@ -636,7 +704,13 @@ export default function App() {
           setClients((prev) =>
             prev.map((c) =>
               c.id === row.clientMasterId
-                ? { ...c, lastDate: baseDate, lastTime: newLastTime, nextDate: newNextDate }
+                ? {
+                    ...c,
+                    intervalMonths: interval,
+                    lastDate: baseDate,
+                    lastTime: newLastTime,
+                    nextDate: newNextDate,
+                  }
                 : c
             )
           );
@@ -742,6 +816,7 @@ export default function App() {
           contact: row.contact,
           item: row.item,
           amount: row.amount,
+          intervalMonths: row.intervalMonths,
           lastDate: row.lastDate,
           lastTime: row.lastTime,
           nextDate: row.nextDate,
@@ -765,6 +840,7 @@ export default function App() {
             nextTime: row.nextTime,
             item: row.item,
             amount: row.amount,
+            intervalMonths: row.intervalMonths,
             memo: row.memo,
           });
         }
@@ -807,6 +883,7 @@ export default function App() {
           contact: row.contact || existing.contact,
           item: row.item || existing.item,
           amount: row.amount !== '' ? row.amount : existing.amount,
+          intervalMonths: row.intervalMonths ?? existing.intervalMonths,
           lastDate: row.lastDate || existing.lastDate || '',
           lastTime: row.lastTime || existing.lastTime || '',
           nextDate: row.nextDate || existing.nextDate || '',
@@ -826,6 +903,7 @@ export default function App() {
           contact: row.contact,
           item: row.item,
           amount: row.amount,
+          intervalMonths: row.intervalMonths,
           lastDate: row.lastDate,
           lastTime: row.lastTime,
           nextDate: row.nextDate,
@@ -855,6 +933,7 @@ export default function App() {
             contact: targetClient.contact,
             item: targetClient.item,
             amount: targetClient.amount,
+            intervalMonths: targetClient.intervalMonths ?? cur.intervalMonths,
             lastDate: row.lastDate || cur.lastDate,
             lastTime: row.lastTime || cur.lastTime,
             nextDate: row.nextDate || cur.nextDate,
@@ -877,6 +956,7 @@ export default function App() {
             nextTime: row.nextTime,
             item: targetClient.item,
             amount: targetClient.amount,
+            intervalMonths: targetClient.intervalMonths,
             memo: targetClient.memo || '',
           });
         }
@@ -915,6 +995,7 @@ export default function App() {
         r.clientId,
         r.clientName,
         r.location,
+        String(resolveIntervalMonths(r.intervalMonths, r.type)),
         formatDateForDisplay(r.lastDate),
         r.lastTime,
         formatDateForDisplay(r.effectiveNextDate),
@@ -1194,6 +1275,7 @@ export default function App() {
             onRequestSort={handleRequestClientSort}
             onEdit={openEditClientModal}
             onDelete={requestDeleteClient}
+            onChangeInterval={handleChangeClientInterval}
             onCreateNew={openNewClientModal}
             hasSearch={Boolean(searchTerm.trim())}
             onResetSearch={() => setSearchTerm('')}

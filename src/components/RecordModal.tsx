@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import type { ClientRecord, MeasurementType, WorkRecord } from '../types';
-import { calcNextDate, normalizeDateStr } from '../utils/dateUtils';
+import {
+  calcNextDate,
+  getDefaultIntervalMonths,
+  normalizeDateStr,
+  resolveIntervalMonths,
+  sanitizeIntervalMonths,
+} from '../utils/dateUtils';
 import { matchesSearch } from '../utils/sortAndSearch';
 import { sanitizeAmount } from '../utils/storage';
 import { CustomDateInput } from './CustomDateInput';
@@ -21,6 +27,7 @@ export interface RecordFormValues {
   nextTime: string;
   item: string;
   amount: string;
+  intervalMonths: number;
   memo: string;
 }
 
@@ -81,15 +88,18 @@ export const RecordModal: React.FC<RecordModalProps> = ({
 
   const selectSuggestion = (client: ClientRecord) => {
     const nextType = client.type;
+    const nextInterval = resolveIntervalMonths(client.intervalMonths, nextType);
     setForm((prev) => {
       if (!prev) return prev;
-      // Fix: recalculate nextDate when selected client's measurement type differs
       const recalculatedNext =
-        nextType !== prev.type ? calcNextDate(prev.lastDate, nextType) : prev.nextDate;
+        nextType !== prev.type || nextInterval !== prev.intervalMonths
+          ? calcNextDate(prev.lastDate, nextType, nextInterval)
+          : prev.nextDate;
       return {
         ...prev,
         clientMasterId: client.id,
         type: nextType,
+        intervalMonths: nextInterval,
         clientId: client.clientId || prev.clientId,
         clientName: client.clientName,
         phone: client.phone || prev.phone,
@@ -106,16 +116,20 @@ export const RecordModal: React.FC<RecordModalProps> = ({
   };
 
   const handleTypeChange = (newType: MeasurementType) => {
-    setForm((prev) =>
-      prev
-        ? {
-            ...prev,
-            type: newType,
-            item: newType === 'マスク' ? 'マスクフィットテスト' : prev.item,
-            nextDate: calcNextDate(prev.lastDate, newType),
-          }
-        : prev
-    );
+    setForm((prev) => {
+      if (!prev) return prev;
+      const prevDefault = getDefaultIntervalMonths(prev.type);
+      const nextDefault = getDefaultIntervalMonths(newType);
+      const nextInterval =
+        prev.intervalMonths === prevDefault ? nextDefault : prev.intervalMonths;
+      return {
+        ...prev,
+        type: newType,
+        intervalMonths: nextInterval,
+        item: newType === 'マスク' ? 'マスクフィットテスト' : prev.item,
+        nextDate: calcNextDate(prev.lastDate, newType, nextInterval),
+      };
+    });
   };
 
   const handleClientNameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -240,7 +254,7 @@ export const RecordModal: React.FC<RecordModalProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {t === '環境測定' ? '環境測定（6ヶ月周期）' : 'マスクフィットテスト（12ヶ月周期）'}
+                  {t === '環境測定' ? '環境測定' : 'マスクフィットテスト'}
                 </button>
               ))}
             </div>
@@ -389,7 +403,11 @@ export const RecordModal: React.FC<RecordModalProps> = ({
                   onChange={(newDate) =>
                     setForm((prev) =>
                       prev
-                        ? { ...prev, lastDate: newDate, nextDate: calcNextDate(newDate, prev.type) }
+                        ? {
+                            ...prev,
+                            lastDate: newDate,
+                            nextDate: calcNextDate(newDate, prev.type, prev.intervalMonths),
+                          }
                         : prev
                     )
                   }
@@ -411,11 +429,38 @@ export const RecordModal: React.FC<RecordModalProps> = ({
             </div>
 
             <div className="space-y-3">
-              <h3 className="text-xs font-semibold text-blue-700">
-                次回予定する日時 <span className="font-normal text-slate-400">· 自動計算 / 修正可</span>
-              </h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-blue-700">次回予定する日時</h3>
+                <label className="inline-flex items-center gap-1 text-xs text-slate-600">
+                  <span>周期</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={120}
+                    value={form.intervalMonths}
+                    onChange={(e) => {
+                      const parsed = sanitizeIntervalMonths(e.target.value);
+                      if (parsed !== undefined) {
+                        setForm((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                intervalMonths: parsed,
+                                nextDate: calcNextDate(prev.lastDate, prev.type, parsed),
+                              }
+                            : prev
+                        );
+                      }
+                    }}
+                    className="w-14 px-1.5 py-0.5 text-xs text-right font-mono tabular-nums border border-blue-200 rounded bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                  <span>ヶ月</span>
+                </label>
+              </div>
               <div>
-                <label className="block text-xs font-medium text-blue-700 mb-1">次回予定日</label>
+                <label className="block text-xs font-medium text-blue-700 mb-1">
+                  次回予定日 <span className="font-normal text-slate-400">· 自動計算 / 修正可</span>
+                </label>
                 <CustomDateInput
                   value={form.nextDate}
                   onChange={(val) => setForm({ ...form, nextDate: val })}

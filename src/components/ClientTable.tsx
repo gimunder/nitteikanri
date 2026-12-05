@@ -1,8 +1,14 @@
 import React from 'react';
 import { Edit2, Plus, Trash2 } from 'lucide-react';
 import type { ClientSortKey, ClientWithLatest, SortConfig } from '../types';
-import { formatDateForDisplay } from '../utils/dateUtils';
+import {
+  formatDateForDisplay,
+  getDefaultIntervalMonths,
+  resolveIntervalMonths,
+} from '../utils/dateUtils';
 import { SortableHeader } from './SortableHeader';
+
+const INLINE_INTERVAL_OPTIONS = [1, 2, 3, 4, 6, 12, 24] as const;
 
 interface ClientTableProps {
   clients: ClientWithLatest[];
@@ -10,6 +16,7 @@ interface ClientTableProps {
   onRequestSort: (key: ClientSortKey) => void;
   onEdit: (client: ClientWithLatest) => void;
   onDelete: (client: ClientWithLatest) => void;
+  onChangeInterval: (client: ClientWithLatest, months: number) => void;
   onCreateNew: () => void;
   hasSearch: boolean;
   onResetSearch: () => void;
@@ -21,6 +28,7 @@ export const ClientTable: React.FC<ClientTableProps> = ({
   onRequestSort,
   onEdit,
   onDelete,
+  onChangeInterval,
   onCreateNew,
   hasSearch,
   onResetSearch,
@@ -53,6 +61,13 @@ export const ClientTable: React.FC<ClientTableProps> = ({
             />
             <th className="px-3 py-2.5 font-semibold whitespace-nowrap">測定場所</th>
             <SortableHeader
+              label="測定周期"
+              sortKey="intervalMonths"
+              currentSort={sortConfig}
+              requestSort={onRequestSort}
+              className="w-28 whitespace-nowrap"
+            />
+            <SortableHeader
               label="前回測定"
               sortKey="latestLastDate"
               currentSort={sortConfig}
@@ -76,7 +91,7 @@ export const ClientTable: React.FC<ClientTableProps> = ({
         <tbody className="divide-y divide-slate-100 text-sm">
           {clients.length === 0 ? (
             <tr>
-              <td colSpan={9} className="px-6 py-12 text-center">
+              <td colSpan={10} className="px-6 py-12 text-center">
                 <p className="text-sm font-medium text-slate-700 mb-1">
                   {hasSearch ? '検索条件に一致する顧客がいません' : '登録されている顧客がいません'}
                 </p>
@@ -106,59 +121,103 @@ export const ClientTable: React.FC<ClientTableProps> = ({
               </td>
             </tr>
           ) : (
-            clients.map((client) => (
-              <tr
-                key={client.id}
-                className="hover:bg-slate-50/90 transition-colors print:break-inside-avoid"
-              >
-                <td className="px-3 py-2.5 whitespace-nowrap">
-                  <span
-                    className={`text-xs font-semibold ${
-                      client.type === '環境測定' ? 'text-blue-700' : 'text-emerald-700'
-                    }`}
-                  >
-                    {client.type === '環境測定' ? '環境' : 'マスク'}
-                  </span>
-                </td>
-                <td className="px-3 py-2.5 text-xs text-slate-500 font-mono tabular-nums whitespace-nowrap">
-                  {client.clientId || '-'}
-                </td>
-                <td className="px-3 py-2.5 font-semibold text-slate-900">{client.clientName}</td>
-                <td className="px-3 py-2.5 text-slate-700">{client.location || '-'}</td>
-                <td className="px-3 py-2.5 text-slate-700 font-mono tabular-nums whitespace-nowrap">
-                  {formatDateForDisplay(client.latestLastDate) || '-'}
-                </td>
-                <td className="px-3 py-2.5 text-blue-800 font-semibold font-mono tabular-nums whitespace-nowrap">
-                  {formatDateForDisplay(client.latestNextDate) || '-'}
-                </td>
-                <td className="px-3 py-2.5 text-slate-700">{client.contact || '-'}</td>
-                <td className="px-3 py-2.5 text-xs text-slate-600 font-mono tabular-nums whitespace-nowrap">
-                  {client.phone || '-'}
-                </td>
-                <td className="px-3 py-2.5 text-right print:hidden whitespace-nowrap">
-                  <div className="inline-flex items-center justify-end gap-1">
-                    <button
-                      type="button"
-                      onClick={() => onEdit(client)}
-                      className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                      title="顧客情報を編集"
-                      aria-label={`${client.clientName}を編集`}
+            clients.map((client) => {
+              const currentInterval = resolveIntervalMonths(client.intervalMonths, client.type);
+              const isCustomInterval = currentInterval !== getDefaultIntervalMonths(client.type);
+              const isPreset = (INLINE_INTERVAL_OPTIONS as readonly number[]).includes(
+                currentInterval
+              );
+
+              return (
+                <tr
+                  key={client.id}
+                  className="hover:bg-slate-50/90 transition-colors print:break-inside-avoid"
+                >
+                  <td className="px-3 py-2.5 whitespace-nowrap">
+                    <span
+                      className={`text-xs font-semibold ${
+                        client.type === '環境測定' ? 'text-blue-700' : 'text-emerald-700'
+                      }`}
                     >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDelete(client)}
-                      className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-                      title="削除"
-                      aria-label={`${client.clientName}を削除`}
+                      {client.type === '環境測定' ? '環境' : 'マスク'}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5 text-xs text-slate-500 font-mono tabular-nums whitespace-nowrap">
+                    {client.clientId || '-'}
+                  </td>
+                  <td className="px-3 py-2.5 font-semibold text-slate-900">{client.clientName}</td>
+                  <td className="px-3 py-2.5 text-slate-700">{client.location || '-'}</td>
+                  <td className="px-3 py-2.5 whitespace-nowrap">
+                    <select
+                      aria-label={`${client.clientName}の測定周期`}
+                      value={String(currentInterval)}
+                      onChange={(e) => {
+                        if (e.target.value === 'custom') {
+                          onEdit(client);
+                          return;
+                        }
+                        const months = Number(e.target.value);
+                        if (Number.isFinite(months) && months >= 1) {
+                          onChangeInterval(client, months);
+                        }
+                      }}
+                      className={`print:hidden text-xs font-mono tabular-nums px-2 py-1 rounded border bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer transition-colors ${
+                        isCustomInterval
+                          ? 'border-blue-300 text-blue-800 font-semibold'
+                          : 'border-slate-200 text-slate-700 hover:border-slate-300'
+                      }`}
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))
+                      {!isPreset && (
+                        <option value={String(currentInterval)}>
+                          {currentInterval}ヶ月
+                        </option>
+                      )}
+                      {INLINE_INTERVAL_OPTIONS.map((m) => (
+                        <option key={m} value={String(m)}>
+                          {m === 12 ? '12ヶ月 (1年)' : m === 24 ? '24ヶ月 (2年)' : `${m}ヶ月`}
+                        </option>
+                      ))}
+                      <option value="custom">自由入力...</option>
+                    </select>
+                    <span className="hidden print:inline text-xs font-mono tabular-nums">
+                      {currentInterval}ヶ月
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5 text-slate-700 font-mono tabular-nums whitespace-nowrap">
+                    {formatDateForDisplay(client.latestLastDate) || '-'}
+                  </td>
+                  <td className="px-3 py-2.5 text-blue-800 font-semibold font-mono tabular-nums whitespace-nowrap">
+                    {formatDateForDisplay(client.latestNextDate) || '-'}
+                  </td>
+                  <td className="px-3 py-2.5 text-slate-700">{client.contact || '-'}</td>
+                  <td className="px-3 py-2.5 text-xs text-slate-600 font-mono tabular-nums whitespace-nowrap">
+                    {client.phone || '-'}
+                  </td>
+                  <td className="px-3 py-2.5 text-right print:hidden whitespace-nowrap">
+                    <div className="inline-flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onEdit(client)}
+                        className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                        title="顧客情報を編集"
+                        aria-label={`${client.clientName}を編集`}
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(client)}
+                        className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                        title="削除"
+                        aria-label={`${client.clientName}を削除`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })
           )}
         </tbody>
       </table>

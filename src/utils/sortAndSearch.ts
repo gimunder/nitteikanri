@@ -5,7 +5,7 @@ import type {
   SortDirection,
   WorkRecord,
 } from '../types';
-import { resolveEffectiveNextDate } from './dateUtils';
+import { resolveEffectiveNextDate, resolveIntervalMonths } from './dateUtils';
 
 const jaCollator = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' });
 
@@ -109,10 +109,16 @@ export function buildScheduleRows(
       matchedClientIds.add(matchedClient.id);
     }
 
+    const resolvedInterval = resolveIntervalMonths(
+      matchedClient?.intervalMonths ?? r.intervalMonths,
+      r.type
+    );
+
     const { date: effectiveNextDate, isEstimated } = resolveEffectiveNextDate(
       r.nextDate,
       r.lastDate,
-      r.type
+      r.type,
+      resolvedInterval
     );
 
     rows.push({
@@ -126,6 +132,7 @@ export function buildScheduleRows(
       contact: r.contact || matchedClient?.contact || '',
       item: r.item || matchedClient?.item || '',
       amount: r.amount !== '' ? r.amount : matchedClient?.amount || '',
+      intervalMonths: resolvedInterval,
       lastDate: r.lastDate,
       lastTime: r.lastTime,
       nextDate: r.nextDate,
@@ -142,10 +149,12 @@ export function buildScheduleRows(
   for (const c of clients) {
     if (matchedClientIds.has(c.id)) continue;
 
+    const resolvedInterval = resolveIntervalMonths(c.intervalMonths, c.type);
     const { date: effectiveNextDate, isEstimated } = resolveEffectiveNextDate(
       c.nextDate,
       c.lastDate,
-      c.type
+      c.type,
+      resolvedInterval
     );
 
     rows.push({
@@ -159,6 +168,7 @@ export function buildScheduleRows(
       contact: c.contact,
       item: c.item,
       amount: c.amount,
+      intervalMonths: resolvedInterval,
       lastDate: c.lastDate || '',
       lastTime: c.lastTime || '',
       nextDate: c.nextDate || '',
@@ -207,12 +217,19 @@ export function buildClientsWithLatest(
     const latest = latestByClientId.get(c.id) ?? latestByExactKey.get(exactKey);
     const count = countByClientId.get(c.id) ?? countByExactKey.get(exactKey) ?? 0;
 
+    const resolvedInterval = resolveIntervalMonths(c.intervalMonths, c.type);
     const latestLastDate = latest?.lastDate || c.lastDate || '';
     const rawNext = latest?.nextDate || c.nextDate || '';
-    const { date: latestNextDate } = resolveEffectiveNextDate(rawNext, latestLastDate, c.type);
+    const { date: latestNextDate } = resolveEffectiveNextDate(
+      rawNext,
+      latestLastDate,
+      c.type,
+      resolvedInterval
+    );
 
     return {
       ...c,
+      intervalMonths: resolvedInterval,
       latestLastDate,
       latestNextDate,
       latestLastTime: latest?.lastTime || c.lastTime || '',

@@ -1,7 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import type { ClientRecord, MeasurementType } from '../types';
-import { calcNextDate, normalizeDateStr } from '../utils/dateUtils';
+import {
+  calcNextDate,
+  getDefaultIntervalMonths,
+  normalizeDateStr,
+  resolveIntervalMonths,
+  sanitizeIntervalMonths,
+} from '../utils/dateUtils';
 import { sanitizeAmount } from '../utils/storage';
 import { CustomDateInput } from './CustomDateInput';
 
@@ -15,6 +21,7 @@ export interface ClientFormValues {
   contact: string;
   item: string;
   amount: string;
+  intervalMonths: number;
   lastDate: string;
   lastTime: string;
   nextDate: string;
@@ -30,6 +37,8 @@ interface ClientModalProps {
   onSave: (values: ClientFormValues) => void;
 }
 
+const INTERVAL_PRESETS = [1, 3, 6, 12, 24] as const;
+
 export const ClientModal: React.FC<ClientModalProps> = ({
   isOpen,
   initialValues,
@@ -38,11 +47,13 @@ export const ClientModal: React.FC<ClientModalProps> = ({
   onSave,
 }) => {
   const [form, setForm] = useState<ClientFormValues | null>(initialValues);
+  const [intervalInput, setIntervalInput] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState('');
   const [duplicateWarning, setDuplicateWarning] = useState(false);
 
   useEffect(() => {
     setForm(initialValues);
+    setIntervalInput(initialValues ? String(initialValues.intervalMonths) : '');
     setErrorMessage('');
     setDuplicateWarning(false);
   }, [initialValues, isOpen]);
@@ -57,6 +68,42 @@ export const ClientModal: React.FC<ClientModalProps> = ({
   }, [isOpen, onClose]);
 
   if (!isOpen || !form) return null;
+
+  const applyInterval = (months: number) => {
+    setIntervalInput(String(months));
+    setForm((prev) =>
+      prev
+        ? {
+            ...prev,
+            intervalMonths: months,
+            nextDate: prev.lastDate ? calcNextDate(prev.lastDate, prev.type, months) : prev.nextDate,
+          }
+        : prev
+    );
+  };
+
+  const handleIntervalTextChange = (raw: string) => {
+    setIntervalInput(raw);
+    const parsed = sanitizeIntervalMonths(raw);
+    if (parsed !== undefined) {
+      setForm((prev) =>
+        prev
+          ? {
+              ...prev,
+              intervalMonths: parsed,
+              nextDate: prev.lastDate
+                ? calcNextDate(prev.lastDate, prev.type, parsed)
+                : prev.nextDate,
+            }
+          : prev
+      );
+    }
+  };
+
+  const handleIntervalBlur = () => {
+    const resolved = resolveIntervalMonths(sanitizeIntervalMonths(intervalInput), form.type);
+    applyInterval(resolved);
+  };
 
   const handleEnterNext = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
@@ -85,6 +132,8 @@ export const ClientModal: React.FC<ClientModalProps> = ({
       return;
     }
 
+    const resolvedInterval = resolveIntervalMonths(sanitizeIntervalMonths(intervalInput), form.type);
+
     const isDuplicate = existingClients.some(
       (c) =>
         c.id !== form.id &&
@@ -108,12 +157,14 @@ export const ClientModal: React.FC<ClientModalProps> = ({
       contact: form.contact.trim(),
       item: form.item.trim(),
       amount: sanitizeAmount(form.amount),
+      intervalMonths: resolvedInterval,
       lastDate: normalizeDateStr(form.lastDate),
       nextDate: normalizeDateStr(form.nextDate),
     });
   };
 
   const isEdit = Boolean(form.id);
+  const defaultMonths = getDefaultIntervalMonths(form.type);
 
   return (
     <div
@@ -174,39 +225,91 @@ export const ClientModal: React.FC<ClientModalProps> = ({
             </div>
           )}
 
-          <fieldset>
-            <legend className="text-xs font-semibold text-slate-500 mb-2">主な測定種別</legend>
-            <div className="inline-flex p-1 bg-slate-100 rounded-lg gap-1">
-              {(['環境測定', 'マスク'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => {
-                    setDuplicateWarning(false);
-                    setForm((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            type: t,
-                            item: t === 'マスク' ? 'マスクフィットテスト' : prev.item,
-                            nextDate: calcNextDate(prev.lastDate, t),
-                          }
-                        : prev
-                    );
-                  }}
-                  className={`px-4 py-1.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
-                    form.type === t
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {t === '環境測定' ? '環境測定（6ヶ月周期）' : 'マスクフィットテスト（12ヶ月周期）'}
-                </button>
-              ))}
-            </div>
-          </fieldset>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <fieldset>
+              <legend className="text-xs font-semibold text-slate-500 mb-2">主な測定種別</legend>
+              <div className="inline-flex p-1 bg-slate-100 rounded-lg gap-1">
+                {(['環境測定', 'マスク'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => {
+                      setDuplicateWarning(false);
+                      setForm((prev) => {
+                        if (!prev) return prev;
+                        const prevDefault = getDefaultIntervalMonths(prev.type);
+                        const nextDefault = getDefaultIntervalMonths(t);
+                        const nextInterval =
+                          prev.intervalMonths === prevDefault ? nextDefault : prev.intervalMonths;
+                        setIntervalInput(String(nextInterval));
+                        return {
+                          ...prev,
+                          type: t,
+                          item: t === 'マスク' ? 'マスクフィットテスト' : prev.item,
+                          intervalMonths: nextInterval,
+                          nextDate: prev.lastDate
+                            ? calcNextDate(prev.lastDate, t, nextInterval)
+                            : prev.nextDate,
+                        };
+                      });
+                    }}
+                    className={`px-3.5 py-1.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+                      form.type === t
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {t === '環境測定' ? '環境測定' : 'マスクフィットテスト'}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
 
-          <div className="space-y-4 pt-2 border-t border-slate-100">
+            <div>
+              <div className="flex items-baseline justify-between mb-2">
+                <label htmlFor="client-interval-months" className="text-xs font-semibold text-slate-500">
+                  測定周期（次回自動計算）
+                </label>
+                <span className="text-[11px] text-slate-400">
+                  基本: {defaultMonths}ヶ月
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex p-0.5 bg-slate-100 rounded-md gap-0.5">
+                  {INTERVAL_PRESETS.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => applyInterval(m)}
+                      className={`px-2 py-1 text-xs font-mono tabular-nums rounded transition-colors whitespace-nowrap ${
+                        form.intervalMonths === m
+                          ? 'bg-white text-blue-700 font-semibold shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {m}ヶ月
+                    </button>
+                  ))}
+                </div>
+                <div className="inline-flex items-center gap-1">
+                  <input
+                    id="client-interval-months"
+                    type="number"
+                    min={1}
+                    max={120}
+                    value={intervalInput}
+                    onChange={(e) => handleIntervalTextChange(e.target.value)}
+                    onBlur={handleIntervalBlur}
+                    className="w-16 px-2 py-1 text-sm text-right font-mono tabular-nums border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white"
+                    aria-label="測定周期（ヶ月）"
+                  />
+                  <span className="text-xs text-slate-600 whitespace-nowrap">ヶ月ごと</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-4 pt-3 border-t border-slate-100">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="md:col-span-2">
                 <label className="block text-xs font-medium text-slate-600 mb-1">
@@ -309,7 +412,11 @@ export const ClientModal: React.FC<ClientModalProps> = ({
                     onChange={(val) =>
                       setForm((prev) =>
                         prev
-                          ? { ...prev, lastDate: val, nextDate: calcNextDate(val, prev.type) }
+                          ? {
+                              ...prev,
+                              lastDate: val,
+                              nextDate: calcNextDate(val, prev.type, prev.intervalMonths),
+                            }
                           : prev
                       )
                     }
@@ -333,7 +440,10 @@ export const ClientModal: React.FC<ClientModalProps> = ({
               <div className="space-y-3">
                 <div>
                   <label className="block text-xs font-medium text-blue-700 mb-1">
-                    次回測定日 <span className="font-normal text-slate-400">· 自動計算 / 修正可</span>
+                    次回測定日{' '}
+                    <span className="font-normal text-slate-400">
+                      · {form.intervalMonths}ヶ月後を自動計算 / 修正可
+                    </span>
                   </label>
                   <CustomDateInput
                     value={form.nextDate}

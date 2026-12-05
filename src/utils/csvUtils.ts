@@ -1,5 +1,11 @@
 import type { ClientRecord, MeasurementType, WorkRecord } from '../types';
-import { calcNextDate, formatDateForDisplay, normalizeDateStr } from './dateUtils';
+import {
+  calcNextDate,
+  formatDateForDisplay,
+  normalizeDateStr,
+  resolveIntervalMonths,
+  sanitizeIntervalMonths,
+} from './dateUtils';
 import { sanitizeAmount } from './storage';
 
 export const CLIENT_CSV_HEADERS = [
@@ -7,6 +13,7 @@ export const CLIENT_CSV_HEADERS = [
   '依頼者NO.',
   '顧客名',
   '測定場所',
+  '測定周期(ヶ月)',
   '前回測定日',
   '開始時間',
   '次回測定日',
@@ -24,6 +31,7 @@ export interface ParsedCsvClientRow {
   clientId: string;
   clientName: string;
   location: string;
+  intervalMonths?: number;
   lastDate: string;
   lastTime: string;
   nextDate: string;
@@ -169,6 +177,7 @@ const HEADER_ALIASES: Record<FieldKey, string[]> = {
   clientId: ['依頼者no.', '依頼者no', '依頼者番号', 'no.', 'no', '顧客番号', 'id', 'clientid'],
   clientName: ['顧客名', '依頼者名', '施設名', '会社名', '名称', 'clientname'],
   location: ['測定場所', '場所', '実施場所', '室名', 'location'],
+  intervalMonths: ['測定周期ヶ月', '測定周期', '周期ヶ月', '周期', '期間ヶ月', '期間', 'intervalmonths'],
   lastDate: ['前回測定日', '前回測定', '前回実施日', '前回日', 'lastdate'],
   lastTime: ['開始時間', '前回時間', '前回開始時間', 'lasttime'],
   nextDate: ['次回測定日', '次回予定日', '次回測定', '次回予定', 'nextdate'],
@@ -260,9 +269,20 @@ export function parseClientsCsvText(
     }
 
     const type = normalizeCsvType(getCell('type'));
+    const rawInterval = getCell('intervalMonths').normalize('NFKC');
+    let intervalMonths: number | undefined;
+    if (rawInterval.includes('年') && !rawInterval.includes('ヶ月') && !rawInterval.includes('か月')) {
+      const years = sanitizeIntervalMonths(rawInterval);
+      if (years !== undefined && years <= 10) {
+        intervalMonths = years * 12;
+      }
+    } else {
+      intervalMonths = sanitizeIntervalMonths(rawInterval);
+    }
     const lastDate = normalizeDateStr(getCell('lastDate'));
     const explicitNextDate = normalizeDateStr(getCell('nextDate'));
-    const nextDate = explicitNextDate || (lastDate ? calcNextDate(lastDate, type) : '');
+    const nextDate =
+      explicitNextDate || (lastDate ? calcNextDate(lastDate, type, intervalMonths) : '');
     const lastTime = normalizeTimeStr(getCell('lastTime'));
     const nextTime = normalizeTimeStr(getCell('nextTime')) || lastTime;
     const rawItem = getCell('item');
@@ -274,6 +294,7 @@ export function parseClientsCsvText(
       clientId: getCell('clientId').replace(/^-$/, ''),
       clientName,
       location: getCell('location').replace(/^-$/, ''),
+      intervalMonths,
       lastDate,
       lastTime,
       nextDate,
@@ -312,6 +333,7 @@ export function downloadClientCsvTemplate(): void {
       '12345',
       'サンプル病院',
       '中央材料室',
+      '6',
       '2026/05/12',
       '09:00',
       '2026/11/12',
@@ -342,6 +364,7 @@ export function buildClientExportRows(
     c.clientId,
     c.clientName,
     c.location,
+    String(resolveIntervalMonths(c.intervalMonths, c.type)),
     formatDateForDisplay(c.latestLastDate ?? c.lastDate ?? ''),
     c.latestLastTime ?? c.lastTime ?? '',
     formatDateForDisplay(c.latestNextDate ?? c.nextDate ?? ''),

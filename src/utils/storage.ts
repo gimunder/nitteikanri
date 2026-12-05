@@ -1,5 +1,5 @@
 import type { ClientRecord, MeasurementType, WorkRecord } from '../types';
-import { normalizeDateStr } from './dateUtils';
+import { normalizeDateStr, sanitizeIntervalMonths } from './dateUtils';
 
 export const STORAGE_KEYS = {
   clients: 'kankyo_clients',
@@ -80,6 +80,7 @@ export function sanitizeClients(rawList: unknown): ClientRecord[] {
         contact: String(item.contact ?? '').trim(),
         item: String(item.item ?? '').trim(),
         amount: sanitizeAmount(item.amount),
+        intervalMonths: sanitizeIntervalMonths(item.intervalMonths),
         lastDate: normalizeDateStr(String(item.lastDate ?? '')),
         lastTime: String(item.lastTime ?? '').trim(),
         nextDate: normalizeDateStr(String(item.nextDate ?? '')),
@@ -151,6 +152,7 @@ export function sanitizeRecords(rawList: unknown, clients: ClientRecord[]): Work
         nextTime: String(item.nextTime ?? '').trim(),
         item: String(item.item ?? '').trim(),
         amount: sanitizeAmount(item.amount),
+        intervalMonths: sanitizeIntervalMonths(item.intervalMonths),
         memo: String(item.memo ?? ''),
       };
     })

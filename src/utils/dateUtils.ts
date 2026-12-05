@@ -87,19 +87,47 @@ export function formatDateForDisplay(dateStr?: string | null): string {
   return `${y}/${parseInt(m, 10)}/${parseInt(d, 10)}`;
 }
 
+/** Default interval in months by measurement type (環境測定: 6, マスク: 12). */
+export function getDefaultIntervalMonths(type: MeasurementType): number {
+  return type === '環境測定' ? 6 : 12;
+}
+
+/** Sanitizes a custom interval value (integer 1..120) or returns undefined. */
+export function sanitizeIntervalMonths(raw: unknown): number | undefined {
+  if (raw === null || raw === undefined || raw === '') return undefined;
+  const cleaned = String(raw)
+    .normalize('NFKC')
+    .replace(/[^\d.]/g, '')
+    .trim();
+  if (!cleaned) return undefined;
+  const n = Math.round(Number(cleaned));
+  if (!Number.isFinite(n) || n < 1 || n > 120) return undefined;
+  return n;
+}
+
+/** Resolves effective measurement interval in months (custom or type default). */
+export function resolveIntervalMonths(
+  intervalMonths: number | undefined | null,
+  type: MeasurementType
+): number {
+  const valid = sanitizeIntervalMonths(intervalMonths);
+  return valid ?? getDefaultIntervalMonths(type);
+}
+
 /**
- * Calculates the next scheduled date (+6 months for 環境測定, +12 months for マスク),
+ * Calculates the next scheduled date using custom intervalMonths (or +6m for 環境測定, +12m for マスク),
  * clamping month-end overflow (e.g. 5/31 + 6m -> 11/30, 8/31 + 6m -> 2/28 or 2/29).
  */
 export function calcNextDate(
   baseDateStr: string | undefined | null,
-  type: MeasurementType
+  type: MeasurementType,
+  intervalMonths?: number | null
 ): string {
   const norm = normalizeDateStr(baseDateStr);
   if (!norm) return '';
   const [y, m, d] = norm.split('-').map(Number);
 
-  const addMonths = type === '環境測定' ? 6 : 12;
+  const addMonths = resolveIntervalMonths(intervalMonths, type);
   const targetMonthIndex = m - 1 + addMonths;
   const targetDate = new Date(y, targetMonthIndex, d);
 
@@ -115,13 +143,14 @@ export function calcNextDate(
 export function resolveEffectiveNextDate(
   nextDate: string | undefined | null,
   lastDate: string | undefined | null,
-  type: MeasurementType
+  type: MeasurementType,
+  intervalMonths?: number | null
 ): { date: string; isEstimated: boolean } {
   const normNext = normalizeDateStr(nextDate);
   if (normNext) {
     return { date: normNext, isEstimated: false };
   }
-  const computed = calcNextDate(lastDate, type);
+  const computed = calcNextDate(lastDate, type, intervalMonths);
   return { date: computed, isEstimated: Boolean(computed) };
 }
 
